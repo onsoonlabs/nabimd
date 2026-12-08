@@ -22,6 +22,22 @@ export type PracticeView =
       focusEditor: boolean
     }
 
+/** Today's five as five short bars: done, this one, still to come. */
+function RunBars({ position }: { position: { current: number; total: number } }) {
+  return (
+    <span aria-hidden="true" className="rd-run-bars">
+      {Array.from({ length: position.total }, (_, index) => (
+        <i
+          data-state={
+            index + 1 < position.current ? "done" : index + 1 === position.current ? "now" : "next"
+          }
+          key={index}
+        />
+      ))}
+    </span>
+  )
+}
+
 export function PracticeScreen({
   view,
   progress,
@@ -57,23 +73,26 @@ export function PracticeScreen({
       data-testid="practice"
     >
       <nav className="rd-topline">
-        <a className="rd-link" href={routeHref({ name: "home" }, base)} onClick={goHome}>
+        <a className="rd-link rd-topline__home" href={routeHref({ name: "home" }, base)} onClick={goHome}>
+          <svg aria-hidden="true" fill="none" height="14" viewBox="0 0 14 14" width="14">
+            <path
+              d="M8.5 3 4.5 7l4 4"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="1.5"
+            />
+          </svg>
           {t("practice.home")}
         </a>
         {view.status === "ready" && view.position ? (
-          <span className="rd-topline__progress" data-testid="run-progress">
-            {t("practice.runProgress", view.position)}
-          </span>
-        ) : null}
-        {view.status === "ready" ? (
-          <button
-            className="rd-link rd-topline__another"
-            data-testid="another"
-            onClick={onAnother}
-            type="button"
-          >
-            {t("practice.another")}
-          </button>
+          <>
+            <span aria-hidden="true" className="rd-topline__sep" />
+            <span className="rd-topline__progress" data-testid="run-progress">
+              {t("practice.runProgress", view.position)}
+            </span>
+            <RunBars position={view.position} />
+          </>
         ) : null}
       </nav>
       {view.status === "ready" ? (
@@ -85,6 +104,7 @@ export function PracticeScreen({
           nextLabel={view.isLast ? t("bar.finish") : t("bar.next")}
           onBlankPageChange={onBlankPageChange}
           onChecked={onChecked}
+          onAnother={onAnother}
           onNext={onNext}
           progress={progress}
         />

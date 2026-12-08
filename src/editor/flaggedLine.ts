@@ -1,5 +1,6 @@
 import {
   Annotation,
+  type EditorState,
   type Extension,
   StateEffect,
   StateField,
@@ -61,6 +62,17 @@ const flaggedLineField = StateField.define<DecorationSet>({
   },
   provide: (field) => EditorView.decorations.from(field),
 })
+
+/** The line numbers underlined now, in order. */
+export function flaggedLineNumbers(state: EditorState): number[] {
+  const decorations = state.field(flaggedLineField, false)
+  if (!decorations) return []
+  const lines: number[] = []
+  decorations.between(0, state.doc.length, (from) => {
+    lines.push(state.doc.lineAt(from).number)
+  })
+  return lines
+}
 
 export function flaggedLines(): Extension {
   return flaggedLineField

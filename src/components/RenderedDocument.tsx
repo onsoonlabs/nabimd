@@ -14,6 +14,55 @@ type RenderedDocumentBodyProps = {
   source: string
   emptyMessage?: string
   labels: RenderLabels
+  /** Tag each block with the source line it starts on (`data-line`). */
+  lineAnchors?: boolean
+}
+
+type HastNode = {
+  type: string
+  tagName?: string
+  properties?: Record<string, unknown>
+  children?: HastNode[]
+  position?: { start: { line: number } }
+}
+
+/** Blocks that stand on a source line of their own. */
+const LINE_BLOCKS = new Set([
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "p",
+  "li",
+  "tr",
+  "pre",
+  "blockquote",
+  "hr",
+])
+
+/**
+ * Marks each block with its first source line, so the review sheet can set
+ * it beside that line of the editor. A code block's first line is its
+ * opening fence, which renders nothing; it is tagged with the line after.
+ */
+function rehypeLineAnchors() {
+  return (tree: HastNode) => {
+    const visit = (node: HastNode) => {
+      if (
+        node.type === "element" &&
+        node.tagName &&
+        LINE_BLOCKS.has(node.tagName) &&
+        node.position
+      ) {
+        const line = node.position.start.line + (node.tagName === "pre" ? 1 : 0)
+        node.properties = { ...node.properties, dataLine: line }
+      }
+      node.children?.forEach(visit)
+    }
+    visit(tree)
+  }
 }
 
 /**
@@ -24,11 +73,13 @@ export function RenderedDocumentBody({
   source,
   emptyMessage,
   labels,
+  lineAnchors = false,
 }: RenderedDocumentBodyProps) {
   return (
     <div className="rendered-document__body">
       {source ? (
         <Markdown
+          rehypePlugins={lineAnchors ? [rehypeLineAnchors] : []}
           remarkPlugins={[[remarkGfm, GFM_OPTIONS]]}
           components={{
             a: ({ children }) => (

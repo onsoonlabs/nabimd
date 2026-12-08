@@ -8,6 +8,7 @@ import {
   Annotation,
   Compartment,
   EditorState,
+  type Extension,
   type Transaction,
 } from "@codemirror/state"
 import { search, searchKeymap } from "@codemirror/search"
@@ -96,6 +97,8 @@ type MarkdownSourceEditorProps = {
   blankGuides?: MarkdownBlankGuideSource | null
   /** Screen-reader note on leaving the editor; the caller supplies the words. */
   escapeHint: string
+  /** More editor behaviour, read once when the editor mounts. */
+  extensions?: Extension
   flaggedLines?: FlaggedSourceLines | null
   label: string
   /** Fill mode: only these mark positions take input. */
@@ -123,6 +126,7 @@ type MarkdownWordProcessorBaseProps = {
   active?: boolean
   blankGuides?: MarkdownBlankGuideSource | null
   escapeHint?: string
+  extensions?: Extension
   flaggedLines?: FlaggedSourceLines | null
   label: string
   markSlots?: MarkdownBlankGuideSource | null
@@ -152,6 +156,7 @@ export function MarkdownWordProcessor(_props: MarkdownWordProcessorProps) {
     active = true,
     blankGuides = null,
     escapeHint = "",
+    extensions = [],
     flaggedLines: flaggedSourceLines = null,
     label,
     markSlots: markSlotSource = null,
@@ -258,6 +263,7 @@ export function MarkdownWordProcessor(_props: MarkdownWordProcessorProps) {
             ? markSlots(markSlotSource, isExternalChange)
             : [],
         ),
+        extensions,
       ],
     })
     enterFirstMarkSlot(view)
@@ -447,6 +453,7 @@ export function MarkdownSourceEditor(props: MarkdownSourceEditorProps) {
       active={props.active}
       blankGuides={props.blankGuides}
       escapeHint={props.escapeHint}
+      extensions={props.extensions}
       flaggedLines={props.flaggedLines}
       label={props.label}
       markSlots={props.markSlots}
