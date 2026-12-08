@@ -167,8 +167,18 @@ pre {
   line-height: var(--lh-tight);
 }
 
+/* 연습 화면의 목표 문서와 편집기는 읽고 쓰는 본체라 다른 화면보다 크게 둔다.
+   완료 화면 같은 다른 곳은 변수가 없어 원래 크기로 돌아간다. */
+.rd-practice {
+  --doc-text: 1.25rem; /* 20px */
+  --doc-h1: 1.875rem; /* 30px */
+  --doc-h2: 1.5rem; /* 24px */
+  --doc-code: 1.125rem; /* 18px */
+  --editor-text: 1.1875rem; /* 19px, 고정폭이라 본문보다 한 단계 작게 */
+}
+
 .rd-doc {
-  font-size: var(--t-base);
+  font-size: var(--doc-text, var(--t-base));
   line-height: var(--lh-body);
 }
 
@@ -178,7 +188,7 @@ pre {
   padding: 0;
   overflow: visible;
   font-family: var(--font);
-  font-size: var(--t-base);
+  font-size: var(--doc-text, var(--t-base));
   line-height: var(--lh-body);
 }
 
@@ -193,7 +203,7 @@ pre {
 
 .rd-doc .rendered-document__body h1 {
   margin: 0 0 var(--s2);
-  font-size: var(--t-xl);
+  font-size: var(--doc-h1, var(--t-xl));
   font-weight: var(--w-title);
   line-height: var(--lh-title);
   letter-spacing: -0.02em;
@@ -202,7 +212,7 @@ pre {
 .rd-doc .rendered-document__body h2,
 .rd-doc .rendered-document__body h3 {
   margin: 0 0 var(--s1);
-  font-size: var(--t-lg);
+  font-size: var(--doc-h2, var(--t-lg));
   font-weight: var(--w-title);
   line-height: var(--lh-title);
 }
@@ -217,7 +227,7 @@ pre {
 
 .rd-doc .rendered-document__body p,
 .rd-doc .rendered-document__body li {
-  font-size: var(--t-base);
+  font-size: var(--doc-text, var(--t-base));
   line-height: var(--lh-body);
 }
 
@@ -242,7 +252,7 @@ pre {
 .rd-doc .rendered-document__body code,
 .rd-doc .rendered-document__body pre {
   font-family: var(--font-code);
-  font-size: var(--t-sm);
+  font-size: var(--doc-code, var(--t-sm));
 }
 
 .rd-doc .rendered-document__body .rendered-document__link {
@@ -266,7 +276,7 @@ pre {
   border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--ink) 5%, var(--card));
   font-family: var(--font-code);
-  font-size: var(--t-sm);
+  font-size: var(--doc-code, var(--t-sm));
   line-height: var(--lh-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -292,7 +302,7 @@ pre {
   background: transparent;
   color: var(--ink);
   font-family: var(--font-code);
-  font-size: var(--t-sm);
+  font-size: var(--editor-text, var(--t-sm));
   line-height: var(--lh-body);
 }
 
@@ -1367,6 +1377,15 @@ pre {
 
   .rd-instruction {
     font-size: var(--t-base);
+  }
+
+  /* 휴대폰은 폭이 좁아 한 단계씩 줄인다. 그래도 원래보다 크다. */
+  .rd-practice {
+    --doc-text: 1.125rem; /* 18px */
+    --doc-h1: 1.625rem; /* 26px */
+    --doc-h2: 1.3125rem; /* 21px */
+    --doc-code: 1rem; /* 16px */
+    --editor-text: 1.0625rem; /* 17px */
   }
 
   .rd-panel {

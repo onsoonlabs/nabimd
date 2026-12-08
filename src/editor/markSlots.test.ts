@@ -14,6 +14,7 @@ import {
   nextMarkSlot,
   showFailedMarkSlots,
 } from "./markSlots"
+import { flaggedLines, setFlaggedLines } from "./flaggedLine"
 
 function sourceOf(target: string) {
   return {
@@ -29,7 +30,7 @@ function editor(doc = source.starterText) {
   const view = new EditorView({
     state: EditorState.create({
       doc,
-      extensions: [markSlots(source, () => false)],
+      extensions: [flaggedLines(), markSlots(source, () => false)],
     }),
   })
   enterFirstMarkSlot(view)
@@ -96,10 +97,12 @@ describe("mark slots", () => {
     // The heading has its `#` but not the space; the bold marks are missing.
     const view = editor("#장보기\n\n우유와 *빵*을 산다.")
     showFailedMarkSlots(view, [{ from: 1, to: 1 }])
-    expect(head(view)).toBe(1)
+    // Arriving clears the graded `#`, so the mark is written again.
+    expect(view.state.doc.line(1).text).toBe("장보기")
+    expect(head(view)).toBe(0)
     // Only the heading slot is flagged, so Tab stays on it.
     nextMarkSlot(view)
-    expect(head(view)).toBe(1)
+    expect(head(view)).toBe(0)
     view.destroy()
   })
 
@@ -113,12 +116,42 @@ describe("mark slots", () => {
     type(view, "**")
     nextMarkSlot(view)
     type(view, "**")
-    // The bold slots are done; Tab comes back to the heading still to fix.
+    // The bold slots are done; Tab comes back to the heading still to fix,
+    // already cleared when the check sent the cursor there.
     nextMarkSlot(view)
-    expect(head(view)).toBe(1)
-    type(view, " ")
+    expect(head(view)).toBe(0)
+    type(view, "# ")
     nextMarkSlot(view)
     expect(view.state.doc.toString()).toBe(target)
+    view.destroy()
+  })
+
+  it("clears each graded slot once, never what was typed after the check", () => {
+    // Both bold slots hold one `*` where `**` belongs.
+    const view = editor("# 장보기\n\n*우유*와 *빵*을 산다.")
+    showFailedMarkSlots(view, null)
+    expect(view.state.doc.line(3).text).toBe("우유*와 *빵*을 산다.")
+    type(view, "*")
+    nextMarkSlot(view)
+    expect(view.state.doc.line(3).text).toBe("*우유와 *빵*을 산다.")
+    // Back at the first slot: the `*` typed after the check stays.
+    nextMarkSlot(view)
+    expect(view.state.doc.line(3).text).toBe("*우유와 *빵*을 산다.")
+    type(view, "*")
+    expect(view.state.doc.line(3).text).toBe("**우유와 *빵*을 산다.")
+    view.destroy()
+  })
+
+  it("keeps the failed line underlined when a graded slot is cleared", () => {
+    const view = editor("#장보기\n\n**우유**와 *빵*을 산다.")
+    view.dispatch({ effects: setFlaggedLines.of({ from: 1, to: 1 }) })
+    showFailedMarkSlots(view, [{ from: 1, to: 1 }])
+    const underlined = view.dom.querySelectorAll(".cm-flagged-line")
+    expect(underlined).toHaveLength(1)
+    expect(underlined[0]).toHaveTextContent("장보기")
+    // The learner's own typing still takes the underline away.
+    type(view, "# ")
+    expect(view.dom.querySelectorAll(".cm-flagged-line")).toHaveLength(0)
     view.destroy()
   })
 

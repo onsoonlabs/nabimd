@@ -1,4 +1,9 @@
-import { type Extension, StateEffect, StateField } from "@codemirror/state"
+import {
+  Annotation,
+  type Extension,
+  StateEffect,
+  StateField,
+} from "@codemirror/state"
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view"
 
 /** 1-based, inclusive source lines a failed check points at. */
@@ -17,12 +22,22 @@ export type FlaggedLineRange = {
  */
 export const setFlaggedLines = StateEffect.define<FlaggedLineRange | null>()
 
+/**
+ * An edit the app makes for the check itself, such as emptying a graded mark
+ * slot, which keeps the underline: the learner has not retyped anything yet.
+ */
+export const keepsFlaggedLines = Annotation.define<boolean>()
+
 const flaggedLineMark = Decoration.line({ class: "cm-flagged-line" })
 
 const flaggedLineField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(decorations, transaction) {
-    let next = transaction.docChanged ? Decoration.none : decorations
+    let next = !transaction.docChanged
+      ? decorations
+      : transaction.annotation(keepsFlaggedLines)
+        ? decorations.map(transaction.changes)
+        : Decoration.none
     for (const effect of transaction.effects) {
       if (!effect.is(setFlaggedLines)) continue
       const range = effect.value
