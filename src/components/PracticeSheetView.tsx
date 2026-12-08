@@ -1,4 +1,12 @@
-import { Fragment, type ReactNode, useEffect, useId, useMemo, useState } from "react"
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { setCurrentProblemId } from "../app/currentProblem"
 import { MARK_EXAMPLES, MARKS, markNameKey, type MarkId } from "../app/marks"
 import type { PracticeItem } from "../app/practiceItem"
@@ -8,6 +16,9 @@ import {
   type SheetVerdict,
   usePracticeSheet,
 } from "../app/practiceSheet"
+import type { FlaggedLineRange } from "../editor/flaggedLine"
+import type { MarkdownBlankGuideSource } from "../editor/markdownBlankGuides"
+import type { RowMark } from "../editor/reviewRows"
 import type { TextKey } from "../i18n/ko"
 import type { Translate } from "../i18n/text"
 import { useText } from "../i18n/useText"
@@ -20,6 +31,7 @@ import {
 import { getPlatformFamily, resolveActionShortcut } from "./keyboardShortcut"
 import { RenderedDocumentBody } from "./RenderedDocument"
 import { useRenderLabels } from "./useRenderLabels"
+import { useRowAlignment } from "./useRowAlignment"
 
 const navigatorLike = typeof navigator === "undefined" ? {} : navigator
 
@@ -32,64 +44,61 @@ function markSyntax(mark: MarkId, t: Translate): string {
   return example.startsWith("markExample.") ? t(example as TextKey) : example
 }
 
+function Chevron() {
+  return (
+    <svg aria-hidden="true" fill="none" height="14" viewBox="0 0 14 14" width="14">
+      <path
+        d="M5.5 3 9.5 7l-4 4"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.5"
+      />
+    </svg>
+  )
+}
+
 function Instruction({
   sheet,
   showTeaching,
   showSlotHelp,
+  onAnother,
 }: {
   sheet: PracticeSheet
   showTeaching: boolean
   showSlotHelp: boolean
+  onAnother: () => void
 }) {
   const { t } = useText()
   const { problem, marks } = sheet.item
   return (
     <div className="rd-instruction-block">
-      <p className="rd-instruction" data-testid="instruction">
-        {problem.prompt} {t("practice.instructionMarks")}{" "}
-        <strong>{markNames(marks, t)}</strong>
-      </p>
-      {showTeaching ? (
-        <p className="rd-teaching" data-testid="teaching">
-          <InlineCode text={problem.teaching.howTo} />
+      <div className="rd-instruction-block__text">
+        <p className="rd-instruction" data-testid="instruction">
+          {problem.prompt} {t("practice.instructionMarks")}{" "}
+          <strong>{markNames(marks, t)}</strong>
         </p>
-      ) : null}
-      {showSlotHelp && sheet.markSlots ? (
-        <p className="rd-teaching" data-testid="slot-help">
-          {t("practice.slotHelp")}
-        </p>
-      ) : null}
-    </div>
-  )
-}
-
-function TargetPanel({ sheet }: { sheet: PracticeSheet }) {
-  const { t } = useText()
-  const headingId = useId()
-  const labels = useRenderLabels()
-  const { target } = sheet.item.problem
-  return (
-    <section
-      aria-labelledby={headingId}
-      className="rd-panel rd-target"
-      data-testid="rd-target"
-    >
-      <h2 className="rd-panel__title" id={headingId}>
-        {t("practice.target")}
-      </h2>
-      <div className="rd-doc">
-        <RenderedDocumentBody labels={labels} source={target} />
+        {showTeaching ? (
+          <p className="rd-teaching" data-testid="teaching">
+            <InlineCode text={problem.teaching.howTo} />
+          </p>
+        ) : null}
+        {showSlotHelp && sheet.markSlots ? (
+          <p className="rd-teaching" data-testid="slot-help">
+            {t("practice.slotHelp")}
+          </p>
+        ) : null}
       </div>
-      {sheet.answerShown ? (
-        <pre
-          aria-label={t("practice.answer")}
-          className="rd-answer"
-          data-testid="rd-answer"
-        >
-          <code>{target}</code>
-        </pre>
-      ) : null}
-    </section>
+      <button
+        className="rd-btn rd-btn--ghost rd-btn--quiet"
+        data-testid="another"
+        onClick={onAnother}
+        type="button"
+      >
+        {t("practice.another")}
+        <Chevron />
+      </button>
+    </div>
   )
 }
 
@@ -133,7 +142,87 @@ function shouldFocusEditor(): boolean {
   )
 }
 
-function EditorPanel({
+/** How many mark slots sit on each line of the fill-mode draft. */
+function slotsByLine(fill: MarkdownBlankGuideSource): Map<number, number> {
+  const counts = new Map<number, number>()
+  const text = fill.starterText
+  let line = 1
+  let offset = 0
+  const guides = [...fill.guides].sort((a, b) => a.from - b.from)
+  for (const guide of guides) {
+    for (; offset < guide.from && offset < text.length; offset += 1) {
+      if (text.charCodeAt(offset) === 10) line += 1
+    }
+    counts.set(line, (counts.get(line) ?? 0) + 1)
+  }
+  return counts
+}
+
+function linesOf(ranges: readonly FlaggedLineRange[]): Set<number> {
+  const lines = new Set<number>()
+  for (const range of ranges) {
+    for (let line = range.from; line <= range.to; line += 1) lines.add(line)
+  }
+  return lines
+}
+
+type CheckMarks = {
+  marks: ReadonlyMap<number, RowMark>
+  /** Slot counts, when every failure has a place to count from. */
+  counts: { right: number; redo: number } | null
+}
+
+/**
+ * What the last check says about each line. In fill mode the lines are the
+ * ones with slots: a slot on a failed line is to redo, the rest are right
+ * (the editor already sends the cursor to every failed slot, so this says
+ * nothing new). On a blank page only the failed lines are marked.
+ */
+function checkMarks(
+  verdict: SheetVerdict | null,
+  markSlots: MarkdownBlankGuideSource | null,
+): CheckMarks {
+  if (!verdict) return { marks: new Map(), counts: null }
+  const slots = markSlots ? slotsByLine(markSlots) : null
+  const marks = new Map<number, RowMark>()
+  if (verdict.kind === "pass") {
+    if (!slots) return { marks, counts: null }
+    let right = 0
+    for (const [line, count] of slots) {
+      marks.set(line, "right")
+      right += count
+    }
+    return { marks, counts: { right, redo: 0 } }
+  }
+  const failed = linesOf(
+    verdict.failedLines ?? (verdict.lines ? [verdict.lines] : []),
+  )
+  const failedSlotLines = slots ? [...failed].filter((line) => slots.has(line)) : []
+  if (!slots || failedSlotLines.length === 0) {
+    for (const line of failed) marks.set(line, "redo")
+    return { marks, counts: null }
+  }
+  let right = 0
+  let redo = 0
+  for (const [line, count] of slots) {
+    if (failed.has(line)) {
+      marks.set(line, "redo")
+      redo += count
+    } else if (verdict.failedLines) {
+      marks.set(line, "right")
+      right += count
+    }
+  }
+  return { marks, counts: verdict.failedLines ? { right, redo } : null }
+}
+
+/**
+ * The review sheet (variant 1, Jiwon 2026-12-08): the goal and the source on
+ * one sheet, a shared line gutter between them, each source line beside the
+ * goal line it writes. The line a failed check names gets a band across the
+ * whole sheet.
+ */
+function ReviewSheet({
   sheet,
   onNext,
   focusOnOpen,
@@ -146,53 +235,130 @@ function EditorPanel({
   // document's editor. Read once, when the document opens.
   const [takeFocus] = useState(() => focusOnOpen || shouldFocusEditor())
   const { t } = useText()
-  const headingId = useId()
+  const labels = useRenderLabels()
+  const targetHeadingId = useId()
+  const editorHeadingId = useId()
+  const sheetRef = useRef<HTMLDivElement>(null)
+  const targetRef = useRef<HTMLDivElement>(null)
+  const bandRef = useRef<HTMLDivElement>(null)
+  const { extension, setMarks } = useRowAlignment({ sheetRef, targetRef, bandRef })
+  const { target } = sheet.item.problem
+
+  const { verdict, markSlots } = sheet
+  const check = useMemo(() => checkMarks(verdict, markSlots), [verdict, markSlots])
+  useEffect(() => {
+    setMarks(check.marks)
+  }, [check])
+
+  const goal = useMemo(
+    () => <RenderedDocumentBody labels={labels} lineAnchors source={target} />,
+    [labels, target],
+  )
+
   return (
-    <section
-      aria-labelledby={headingId}
-      className="rd-panel rd-editor"
-      data-testid="rd-editor"
-    >
-      <div className="rd-panel__head">
-        <h2 className="rd-panel__title" id={headingId}>
+    <div className="rd-review" data-testid="rd-review" ref={sheetRef}>
+      <div aria-hidden="true" className="rd-review__band" hidden ref={bandRef} />
+      <div className="rd-review__head rd-review__head--target">
+        <h2 className="rd-review__label" id={targetHeadingId}>
+          {t("practice.target")}
+        </h2>
+        <span className="rd-review__note">{t("practice.targetNote")}</span>
+      </div>
+      <div aria-hidden="true" className="rd-review__head rd-review__head--gutter">
+        <span className="rd-review__note">{t("practice.gutter")}</span>
+      </div>
+      <div className="rd-review__head rd-review__head--editor">
+        <h2 className="rd-review__label" id={editorHeadingId}>
           {t("practice.editor")}
         </h2>
+        {sheet.markSlots ? (
+          <span className="rd-review__note rd-review__note--wide">
+            {t("practice.editorNote")}
+          </span>
+        ) : null}
         <div aria-label={t("editor.options")} className="rd-editor__options" role="group">
           <button
+            aria-label={t("editor.blankPage")}
             aria-pressed={sheet.blankPage}
-            className="rd-toggle"
+            className="rd-mode"
             data-testid="blank-page-toggle"
             onClick={() => sheet.setBlankPage(!sheet.blankPage)}
             type="button"
           >
-            {t("editor.blankPage")}
+            <span aria-hidden="true" className="rd-mode__part" data-on={!sheet.blankPage}>
+              {t("editor.fill")}
+            </span>
+            <span aria-hidden="true" className="rd-mode__part" data-on={sheet.blankPage}>
+              {t("editor.blankPage")}
+            </span>
           </button>
           <button
             aria-pressed={sheet.showInvisibles}
-            className="rd-toggle"
+            className="rd-check"
             data-testid="invisibles-toggle"
             onClick={sheet.toggleInvisibles}
             type="button"
           >
+            <span aria-hidden="true" className="rd-check__box" />
             {t("editor.invisibles")}
           </button>
         </div>
       </div>
-      <MarkdownSourceEditor
-        active={takeFocus}
-        blankGuides={sheet.blankGuides}
-        escapeHint={t("editor.escapeHint")}
-        flaggedLines={flaggedLinesOf(sheet.verdict)}
-        label={t("practice.editor")}
-        markSlots={sheet.markSlots}
-        onChange={sheet.changeDraft}
-        // 통과한 뒤에는 같은 단축키가 판정 바의 "다음 장"과 같은 일을 한다.
-        onCheck={sheet.verdict?.kind === "pass" ? () => onNext(true) : sheet.check}
-        placeholder={t("editor.placeholder")}
-        showInvisibles={sheet.showInvisibles}
-        value={sheet.draft}
-      />
-    </section>
+      <section
+        aria-labelledby={targetHeadingId}
+        className="rd-review__target"
+        data-testid="rd-target"
+      >
+        <div className="rd-doc" ref={targetRef}>
+          {goal}
+        </div>
+        {sheet.answerShown ? (
+          <pre
+            aria-label={t("practice.answer")}
+            className="rd-answer"
+            data-testid="rd-answer"
+          >
+            <code>{target}</code>
+          </pre>
+        ) : null}
+      </section>
+      <section
+        aria-labelledby={editorHeadingId}
+        className="rd-review__editor rd-editor"
+        data-testid="rd-editor"
+      >
+        <MarkdownSourceEditor
+          active={takeFocus}
+          blankGuides={sheet.blankGuides}
+          escapeHint={t("editor.escapeHint")}
+          extensions={extension}
+          flaggedLines={flaggedLinesOf(sheet.verdict)}
+          label={t("practice.editor")}
+          markSlots={sheet.markSlots}
+          onChange={sheet.changeDraft}
+          // 통과한 뒤에는 같은 단축키가 판정 바의 "다음 장"과 같은 일을 한다.
+          onCheck={sheet.verdict?.kind === "pass" ? () => onNext(true) : sheet.check}
+          placeholder={t("editor.placeholder")}
+          showInvisibles={sheet.showInvisibles}
+          value={sheet.draft}
+        />
+      </section>
+      <div className="rd-review__foot rd-review__foot--target">{t("practice.docEnd")}</div>
+      <div className="rd-review__foot rd-review__foot--editor">
+        {check.counts ? (
+          <>
+            <span className="rd-review__count" data-mark="right">
+              {t("practice.slotsRight", { count: check.counts.right })}
+            </span>
+            {check.counts.redo > 0 ? (
+              <span className="rd-review__count" data-mark="redo">
+                {t("practice.slotsRedo", { count: check.counts.redo })}
+              </span>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    </div>
   )
 }
 
@@ -213,18 +379,24 @@ function markHint(sheet: PracticeSheet, t: Translate): ReactNode {
   )
 }
 
-function statusText(sheet: PracticeSheet, t: Translate): string {
+type Status = {
+  /** The lines a failed check names, shown as a tag before the sentence. */
+  where?: string
+  text: string
+}
+
+function statusOf(sheet: PracticeSheet, t: Translate): Status {
   const { problem, marks } = sheet.item
   if (sheet.hintStep === 2) {
-    return problem.hints[2] ?? problem.hints[0]
+    return { text: problem.hints[2] ?? problem.hints[0] }
   }
   const { verdict } = sheet
-  if (!verdict) return ""
+  if (!verdict) return { text: "" }
   if (verdict.kind === "retry") {
     const message = verdict.messageKey
       ? t(`engine.${verdict.messageKey}`)
       : verdict.message
-    if (!verdict.lines) return message
+    if (!verdict.lines) return { text: message }
     const where =
       verdict.lines.from === verdict.lines.to
         ? t("verdict.lineOne", { line: verdict.lines.from })
@@ -232,11 +404,42 @@ function statusText(sheet: PracticeSheet, t: Translate): string {
             from: verdict.lines.from,
             to: verdict.lines.to,
           })
-    return t("verdict.withLines", { where, message })
+    return { where, text: message }
   }
   const passed = t("verdict.pass", { marks: markNames(marks, t) })
   const review = verdict.reviews[0]
-  return review ? `${passed} ${review}` : passed
+  return { text: review ? `${passed} ${review}` : passed }
+}
+
+/**
+ * The status line. A named line reads as a tag; screen readers and copied
+ * text still get "3번째 줄: …" from the hidden separator.
+ */
+function StatusText({ status, t }: { status: Status; t: Translate }) {
+  if (!status.where) return <InlineCode text={status.text} />
+  // "{where}: {message}" in the reader's language, cut around the two parts.
+  const pattern = t("verdict.withLines", { where: "\u0000", message: "\u0001" })
+  const [before = "", rest = ""] = pattern.split("\u0000")
+  const [between = "", after = ""] = rest.split("\u0001")
+  return (
+    <>
+      {before ? <span className="visually-hidden">{before}</span> : null}
+      <span className="rd-bar__where">
+        <svg aria-hidden="true" fill="none" height="12" viewBox="0 0 12 12" width="12">
+          <path
+            d="M3 3l6 6M9 3 3 9"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeWidth="1.6"
+          />
+        </svg>
+        {status.where}
+      </span>
+      <span className="visually-hidden">{between}</span>
+      <InlineCode text={status.text} />
+      {after ? <span className="visually-hidden">{after}</span> : null}
+    </>
+  )
 }
 
 function hintLabel(sheet: PracticeSheet, t: Translate): string {
@@ -267,6 +470,27 @@ function VerdictBar({
       data-tone={tone}
     >
       <div className="rd-bar__inner">
+        <p
+          aria-atomic="true"
+          aria-live="polite"
+          className="rd-bar__status"
+          data-testid="rd-status"
+          role="status"
+        >
+          {sheet.hintStep === 1 ? (
+            markHint(sheet, t)
+          ) : (
+            <StatusText status={statusOf(sheet, t)} t={t} />
+          )}
+          {sheet.hintStep === 0 &&
+          sheet.verdict?.kind === "retry" &&
+          sheet.markSlots ? (
+            <span className="rd-bar__keys" data-testid="tab-hint">
+              {" "}
+              {t("verdict.tabHint")}
+            </span>
+          ) : null}
+        </p>
         <div className="rd-bar__left">
           <button
             aria-pressed={sheet.hintStep > 0}
@@ -288,27 +512,6 @@ function VerdictBar({
             </button>
           ) : null}
         </div>
-        <p
-          aria-atomic="true"
-          aria-live="polite"
-          className="rd-bar__status"
-          data-testid="rd-status"
-          role="status"
-        >
-          {sheet.hintStep === 1 ? (
-            markHint(sheet, t)
-          ) : (
-            <InlineCode text={statusText(sheet, t)} />
-          )}
-          {sheet.hintStep === 0 &&
-          sheet.verdict?.kind === "retry" &&
-          sheet.markSlots ? (
-            <span className="rd-bar__keys" data-testid="tab-hint">
-              {" "}
-              {t("verdict.tabHint")}
-            </span>
-          ) : null}
-        </p>
         {passed ? (
           <button
             aria-keyshortcuts={shortcut.ariaKeyShortcuts}
@@ -339,10 +542,10 @@ function VerdictBar({
 }
 
 /**
- * One document in the chosen layout (variant A, Jiwon 2026-11-04): goal on
- * the left, editor on the right with the verdict bar under it; on a phone
- * the two stack and the bar sticks to the bottom. A pass adds "what you
- * wrote" above the editor for side-by-side comparison.
+ * One document on the review sheet (variant 1, Jiwon 2026-12-08), the
+ * verdict bar under the whole sheet; on a phone the goal and the editor
+ * stack and the bar sticks to the bottom. A pass adds "what you wrote" under
+ * the bar.
  */
 export function PracticeSheetView({
   item,
@@ -353,6 +556,7 @@ export function PracticeSheetView({
   onNext,
   nextLabel,
   focusOnOpen,
+  onAnother,
 }: {
   item: PracticeItem
   progress: LangProgress
@@ -364,6 +568,7 @@ export function PracticeSheetView({
   nextLabel: string
   /** Set when the learner moved here from the previous editor by keyboard. */
   focusOnOpen: boolean
+  onAnother: () => void
 }) {
   const sheet = usePracticeSheet(item, {
     blankPage,
@@ -395,19 +600,15 @@ export function PracticeSheetView({
 
   return (
     <>
-      <Instruction sheet={sheet} showSlotHelp={showSlotHelp} showTeaching={showTeaching} />
-      <div className="rd-a-grid">
-        {/* What the learner wrote goes under the goal, so a pass does not
-            push the editor and the "next" button down the right column. */}
-        <div className="rd-a-left">
-          <TargetPanel sheet={sheet} />
-          {myRender}
-        </div>
-        <div className="rd-a-right">
-          <EditorPanel focusOnOpen={focusOnOpen} onNext={onNext} sheet={sheet} />
-          <VerdictBar nextLabel={nextLabel} onNext={onNext} sheet={sheet} />
-        </div>
-      </div>
+      <Instruction
+        onAnother={onAnother}
+        sheet={sheet}
+        showSlotHelp={showSlotHelp}
+        showTeaching={showTeaching}
+      />
+      <ReviewSheet focusOnOpen={focusOnOpen} onNext={onNext} sheet={sheet} />
+      <VerdictBar nextLabel={nextLabel} onNext={onNext} sheet={sheet} />
+      {myRender}
     </>
   )
 }

@@ -14,7 +14,7 @@ import {
   EditorView,
   WidgetType,
 } from "@codemirror/view"
-import type { FlaggedLineRange } from "./flaggedLine"
+import { type FlaggedLineRange, keepsFlaggedLines } from "./flaggedLine"
 import {
   matchedMarkerCount,
   type MarkdownBlankGuideSource,
@@ -130,6 +130,13 @@ type SlotState = {
   slots: readonly MarkSlot[]
   /** Slot ids a failed check sent the learner to and that are still unfixed. */
   flagged: ReadonlySet<number>
+  /**
+   * Flagged slots that still hold the text the failed check graded. The
+   * cursor arriving at one clears it once, so the learner writes the mark
+   * again instead of picking through the wrong one; anything typed after
+   * the check is theirs and is never cleared.
+   */
+  stale: ReadonlySet<number>
   /** Grows with every jump so the arrival pulse can play again. */
   jumps: number
   decorations: DecorationSet
@@ -235,12 +242,13 @@ const slotField = StateField.define<SlotState>({
       const base = {
         slots: align(state, state.doc.toString()),
         flagged: new Set<number>(),
+        stale: new Set<number>(),
         jumps: 0,
       }
       return { ...base, decorations: decorate(base, state.selection.main.head) }
     },
     update(value, transaction) {
-      let { slots, flagged, jumps } = value
+      let { slots, flagged, stale, jumps } = value
       if (transaction.docChanged) {
         const text = transaction.state.doc.toString()
         slots = align(transaction.state, text)
@@ -263,10 +271,25 @@ const slotField = StateField.define<SlotState>({
         if (stillFlagged.length !== flagged.size) {
           flagged = new Set(stillFlagged.map((slot) => slot.id))
         }
+        // Any edit to a stale slot, the clearing included, makes it the
+        // learner's own text again.
+        const stillStale = slots.filter(
+          (slot) =>
+            stale.has(slot.id) &&
+            text.slice(slot.from, slot.to) === textBefore.get(slot.id),
+        )
+        if (stillStale.length !== stale.size) {
+          stale = new Set(stillStale.map((slot) => slot.id))
+        }
       }
       for (const effect of transaction.effects) {
         if (effect.is(flagFailedSlots)) {
           flagged = failedSlotIds(transaction.state.doc, slots, effect.value)
+          stale = new Set(
+            slots
+              .filter((slot) => flagged.has(slot.id) && slot.from < slot.to)
+              .map((slot) => slot.id),
+          )
           jumps += 1
         } else if (effect.is(jumpedToSlot)) {
           jumps += 1
@@ -275,12 +298,13 @@ const slotField = StateField.define<SlotState>({
       if (
         slots === value.slots &&
         flagged === value.flagged &&
+        stale === value.stale &&
         jumps === value.jumps &&
         !transaction.selection
       ) {
         return value
       }
-      const base = { slots, flagged, jumps }
+      const base = { slots, flagged, stale, jumps }
       return {
         ...base,
         decorations: decorate(base, transaction.state.selection.main.head),
@@ -369,8 +393,21 @@ export function markSlotsOf(view: EditorView): readonly MarkSlot[] {
   return view.state.field(slotField, false)?.slots ?? []
 }
 
-function jumpTo(view: EditorView, position: number): void {
+/**
+ * Moves the cursor to the end of a slot. A slot still holding the text a
+ * failed check graded is emptied first; the clearing is one undoable edit.
+ */
+function jumpTo(view: EditorView, slot: MarkSlot): void {
+  const stale = view.state.field(slotField).stale.has(slot.id)
+  const position = stale ? slot.from : slot.to
   view.dispatch({
+    ...(stale
+      ? {
+          changes: { from: slot.from, to: slot.to },
+          annotations: keepsFlaggedLines.of(true),
+          userEvent: "delete",
+        }
+      : {}),
     selection: { anchor: position },
     effects: [jumpedToSlot.of(null), EditorView.scrollIntoView(position)],
   })
@@ -395,7 +432,7 @@ function moveBetweenSlots(direction: 1 | -1): Command {
     } else {
       next = stops.filter((slot) => slot.to < head).at(-1) ?? stops.at(-1)
     }
-    if (next) jumpTo(view, next.to)
+    if (next) jumpTo(view, next)
     return true
   }
 }
@@ -423,7 +460,7 @@ export function showFailedMarkSlots(
   view.dispatch({ effects: flagFailedSlots.of(failedLines) })
   const state = view.state.field(slotField)
   const first = state.slots.find((slot) => state.flagged.has(slot.id))
-  if (first) jumpTo(view, first.to)
+  if (first) jumpTo(view, first)
   return true
 }
 

@@ -1,6 +1,7 @@
 /* ============================================================
    Nabi Markdown 화면 스타일 — 토큰(src/styles/tokens.css)만 쓴다.
-   연습 화면의 배치는 Jiwon이 고른 시안 A(목표 옆에 쓰기, 2026-11-04)다.
+   연습 화면의 배치는 Jiwon이 고른 시안 1(나란히 검토판, 2026-12-08)이다.
+   목표와 원문이 종이 한 장에서 줄 번호를 같이 쓰고, 줄마다 높이를 맞춘다.
    근거와 캡처: docs/design/2026-11-redesign/variants/README.md
    ============================================================ */
 
@@ -167,8 +168,18 @@ pre {
   line-height: var(--lh-tight);
 }
 
+/* 연습 화면의 목표 문서와 편집기는 읽고 쓰는 본체라 다른 화면보다 크게 둔다.
+   완료 화면 같은 다른 곳은 변수가 없어 원래 크기로 돌아간다. */
+.rd-practice {
+  --doc-text: 1.25rem; /* 20px */
+  --doc-h1: 1.875rem; /* 30px */
+  --doc-h2: 1.5rem; /* 24px */
+  --doc-code: 1.125rem; /* 18px */
+  --editor-text: 1.1875rem; /* 19px, 고정폭이라 본문보다 한 단계 작게 */
+}
+
 .rd-doc {
-  font-size: var(--t-base);
+  font-size: var(--doc-text, var(--t-base));
   line-height: var(--lh-body);
 }
 
@@ -178,7 +189,7 @@ pre {
   padding: 0;
   overflow: visible;
   font-family: var(--font);
-  font-size: var(--t-base);
+  font-size: var(--doc-text, var(--t-base));
   line-height: var(--lh-body);
 }
 
@@ -193,7 +204,7 @@ pre {
 
 .rd-doc .rendered-document__body h1 {
   margin: 0 0 var(--s2);
-  font-size: var(--t-xl);
+  font-size: var(--doc-h1, var(--t-xl));
   font-weight: var(--w-title);
   line-height: var(--lh-title);
   letter-spacing: -0.02em;
@@ -202,7 +213,7 @@ pre {
 .rd-doc .rendered-document__body h2,
 .rd-doc .rendered-document__body h3 {
   margin: 0 0 var(--s1);
-  font-size: var(--t-lg);
+  font-size: var(--doc-h2, var(--t-lg));
   font-weight: var(--w-title);
   line-height: var(--lh-title);
 }
@@ -217,7 +228,7 @@ pre {
 
 .rd-doc .rendered-document__body p,
 .rd-doc .rendered-document__body li {
-  font-size: var(--t-base);
+  font-size: var(--doc-text, var(--t-base));
   line-height: var(--lh-body);
 }
 
@@ -242,7 +253,7 @@ pre {
 .rd-doc .rendered-document__body code,
 .rd-doc .rendered-document__body pre {
   font-family: var(--font-code);
-  font-size: var(--t-sm);
+  font-size: var(--doc-code, var(--t-sm));
 }
 
 .rd-doc .rendered-document__body .rendered-document__link {
@@ -266,7 +277,7 @@ pre {
   border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--ink) 5%, var(--card));
   font-family: var(--font-code);
-  font-size: var(--t-sm);
+  font-size: var(--doc-code, var(--t-sm));
   line-height: var(--lh-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -292,7 +303,7 @@ pre {
   background: transparent;
   color: var(--ink);
   font-family: var(--font-code);
-  font-size: var(--t-sm);
+  font-size: var(--editor-text, var(--t-sm));
   line-height: var(--lh-body);
 }
 
@@ -580,33 +591,429 @@ pre {
   }
 }
 
-/* ===== 연습 배치(시안 A) — 왼쪽 목표, 오른쪽 에디터 ===== */
-.rd-a-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-  gap: var(--s3);
-  align-items: start;
+/* ===== 연습 배치(시안 1) — 나란히 검토판 =====
+   종이 한 장: 위에 머리 줄, 가운데 목표 | 줄 번호 | 원문, 아래에 문서 끝 줄.
+   줄 번호 칸은 CodeMirror의 거터이고, 원문 칸이 그 거터를 품는다. 두 칸의
+   줄 높이는 useRowAlignment가 맞춘다. 판정 바는 종이 아래 전체 폭에 둔다. */
+.rd-practice {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - var(--s6));
+  padding-bottom: var(--s3);
 }
 
-.rd-a-left,
-.rd-a-right {
+.rd-review {
+  --review-gutter: 64px;
+  --review-faint: color-mix(in srgb, var(--ink-soft) 62%, var(--card));
+  --review-band: color-mix(in srgb, var(--acc-clay) 7%, var(--card));
+  --review-band-edge: color-mix(in srgb, var(--acc-clay) 18%, var(--card));
+  position: relative;
   display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: minmax(0, 1fr) var(--review-gutter) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 360px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  transition: border-color var(--dur) var(--ease);
+}
+
+.rd-review:focus-within {
+  border-color: var(--ink-soft);
+}
+
+/* 종이 테두리가 포커스를 보여 주니, 원문 칸 자체에는 테두리를 두지 않는다. */
+.rd-review .rd-editor:focus-within {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 가운데 줄 번호 기둥 — 머리부터 바닥까지 이어지는 띠 하나. */
+.rd-review::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - var(--review-gutter) / 2);
+  z-index: 2;
+  width: var(--review-gutter);
+  border-right: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  pointer-events: none;
+}
+
+.rd-review__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) 10px;
+  min-height: 52px;
+  padding: var(--s1) 20px var(--s1) 40px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rd-review__head--gutter {
+  justify-content: center;
+  padding: 0;
+}
+
+.rd-review__head--editor {
+  padding-left: 32px;
+}
+
+.rd-review__label {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--t-sm);
+  font-weight: var(--w-title);
+  line-height: var(--lh-tight);
+}
+
+.rd-review__note {
+  color: var(--review-faint);
+  font-size: var(--t-xs);
+  line-height: var(--lh-tight);
+}
+
+.rd-review__head--editor .rd-editor__options {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+
+/* 줄이 맞는 두 칸. 띠가 그 뒤에 깔리도록 둘 다 투명하게 위로 올린다. */
+.rd-review__target,
+.rd-review__editor {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.rd-review__target {
+  grid-column: 1;
+  padding: 18px 24px 24px 40px;
+}
+
+.rd-review__editor {
+  display: flex;
+  flex-direction: column;
+  grid-column: 2 / 4;
+}
+
+.rd-review__editor .markdown-word-processor,
+.rd-review__editor .markdown-source-editor__mount {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.rd-review__editor .markdown-source-editor__mount .cm-editor {
+  flex: 1 0 auto;
+}
+
+.rd-review__editor .markdown-source-editor__mount .cm-scroller,
+.rd-review__editor .markdown-source-editor__mount .cm-content {
+  min-height: 0;
+}
+
+.rd-review__editor .markdown-source-editor__mount .cm-content {
+  padding: 18px 24px 24px 32px;
+}
+
+/* 줄 번호 거터 — 가운데 기둥 폭 그대로, 배경 없이. */
+.rd-review__editor .cm-gutters {
+  width: var(--review-gutter);
+  border: 0;
+  background: transparent;
+  color: var(--review-faint);
+}
+
+.rd-review__editor .cm-row-gutter {
+  flex: 1;
+}
+
+.rd-review__editor .cm-row-gutter .cm-gutterElement {
+  padding: 0;
+  text-align: center;
+}
+
+.rd-review__editor .cm-row-number {
+  position: relative;
+  font-family: var(--font-code);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.rd-review__editor .cm-row-number__mark {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 6px);
+  width: 10px;
+  height: 10px;
+  transform: translateY(-50%);
+  background: currentColor;
+  -webkit-mask: var(--mark-shape) center / contain no-repeat;
+  mask: var(--mark-shape) center / contain no-repeat;
+}
+
+.rd-review__editor .cm-row-number[data-mark="right"] .cm-row-number__mark {
+  --mark-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2 4.1 7.2 8 2.8' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  color: var(--acc-leaf);
+}
+
+.rd-review__editor .cm-row-number[data-mark="redo"] {
+  color: var(--acc-clay-text);
+  font-weight: var(--w-title);
+}
+
+.rd-review__editor .cm-row-number[data-mark="redo"] .cm-row-number__mark {
+  --mark-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.6 2.6l4.8 4.8M7.4 2.6 2.6 7.4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  color: var(--acc-clay);
+}
+
+/* 실패한 줄 — 종이 전체를 가로지르는 띠와 왼쪽 가장자리 표시. */
+.rd-review__band {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 0;
+  background: var(--review-band);
+  box-shadow:
+    inset 0 1px 0 var(--review-band-edge),
+    inset 0 -1px 0 var(--review-band-edge);
+  pointer-events: none;
+}
+
+.rd-review__band::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--acc-clay);
+}
+
+.rd-review__band[hidden] {
+  display: none;
+}
+
+.rd-review__foot {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 46px;
+  padding: 0 24px 0 40px;
+  border-top: 1px solid var(--line);
+  color: var(--review-faint);
+  font-size: var(--t-xs);
+}
+
+.rd-review__foot--target {
+  grid-column: 1 / 3;
+}
+
+.rd-review__foot--editor {
+  grid-column: 3;
+  padding-left: 32px;
+}
+
+.rd-review__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rd-review__count::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--acc-leaf);
+}
+
+.rd-review__count[data-mark="redo"]::before {
+  background: var(--acc-clay);
+}
+
+/* 줄을 맞추는 동안 목표의 블록 사이 여백은 원문의 빈 줄이 만든다. */
+@media (min-width: 768px) {
+  /* 제목은 문서 제목답게 크게. 원문 쪽 줄은 그 높이를 기다린다.
+     줄 간격도 넓혀 한 줄 한 줄이 따로 읽히게 한다. 양쪽이 같은 값을 쓴다. */
+  .rd-review {
+    --doc-h1: 2.5rem; /* 40px */
+    --doc-h2: 1.75rem; /* 28px */
+    --review-leading: 1.9;
+  }
+
+  .rd-review__editor .markdown-source-editor__mount .cm-editor,
+  .rd-review__target .rendered-document__body :is(p, li) {
+    line-height: var(--review-leading);
+  }
+
+  /* 제목 위의 숨 — 목표 쪽 제목이 내려가면 원문 쪽 줄도 같이 내려간다. */
+  .rd-review__target .rendered-document__body :is(h2, h3, h4, h5, h6) {
+    padding-top: 0.45em;
+    padding-bottom: 0.2em;
+  }
+
+  /* 실패한 줄은 띠가 알려 주니 원문 칸의 밑줄은 뺀다. */
+  .rd-review__editor .markdown-source-editor__mount .cm-flagged-line {
+    background: none;
+  }
+
+  .rd-review__target .rendered-document__body :is(h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote, pre, table, hr) {
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+
+  .rd-review__target .rendered-document__body tr > :is(th, td) {
+    padding-top: calc(0.3em + var(--row-extra, 0px));
+  }
+
+  /* 코드 줄은 원문 줄과 한 줄씩 맞도록 에디터와 같은 줄 높이를 쓴다. */
+  .rd-review__target .rendered-document__body pre {
+    line-height: calc(var(--editor-text, var(--t-sm)) * var(--review-leading));
+  }
+}
+
+@media (max-width: 1199px) {
+  .rd-review__note--wide {
+    display: none;
+  }
+}
+
+/* 채우기 | 빈 종이에서 쓰기 — 한 단추, 켜진 쪽이 칠해진다. */
+.rd-mode {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.rd-mode__part {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 5px;
+  color: var(--ink-soft);
+  font-size: var(--t-xs);
+  font-weight: var(--w-label);
+  white-space: nowrap;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+.rd-mode__part[data-on="true"] {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+  font-weight: var(--w-title);
+}
+
+.rd-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--t-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rd-check__box {
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid color-mix(in srgb, var(--ink-soft) 70%, var(--card));
+  border-radius: 4px;
+}
+
+.rd-check[aria-pressed="true"] {
+  color: var(--ink);
+}
+
+.rd-check[aria-pressed="true"] .rd-check__box {
+  border-color: var(--ink);
+  background: var(--ink)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2 4.1 7.2 8 2.8' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 10px no-repeat;
+}
+
+.rd-mode:focus-visible,
+.rd-check:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .rd-mode,
+  .rd-check {
+    min-height: 44px;
+  }
+}
+
+/* 지시문 줄 — 왼쪽 지시문, 오른쪽 "다른 장". */
+.rd-instruction-block {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
   gap: var(--s2);
 }
 
-.rd-a-right .rd-bar {
-  margin-top: 0;
+.rd-btn--quiet {
+  flex: none;
+  min-height: 36px;
+  color: var(--ink-soft);
+  font-size: var(--t-xs);
 }
 
+.rd-btn--quiet:hover {
+  color: var(--ink);
+}
+
+/* 판정 바 — 종이 아래 전체 폭. 왼쪽 판정, 오른쪽 단추. */
 .rd-practice .rd-bar__inner {
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 .rd-practice .rd-bar__status {
-  flex: 0 1 auto;
-  text-align: right;
+  flex: 1 1 auto;
+  text-align: left;
 }
 
+.rd-practice .rd-bar__left {
+  order: 1;
+}
+
+.rd-practice .rd-bar__inner > .rd-btn--primary {
+  order: 2;
+}
+
+.rd-bar__where {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 12px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--acc-clay) 8%, var(--card));
+  color: var(--acc-clay-text);
+  font-size: var(--t-xs);
+  font-weight: var(--w-title);
+  vertical-align: 1px;
+}
 
 /* ===== 글 안의 코드 조각 — 가르침·판정 문구·힌트 ===== */
 .rd-teaching code,
@@ -637,7 +1044,6 @@ pre {
 }
 
 .rd-link:focus-visible,
-.rd-toggle:focus-visible,
 .rd-map__cell:focus-visible,
 .rd-footer a:focus-visible {
   outline: 2px solid var(--ink);
@@ -817,66 +1223,55 @@ pre {
   margin-bottom: var(--s3);
 }
 
+.rd-topline {
+  gap: 10px;
+}
+
+.rd-topline__home {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rd-topline__sep {
+  width: 1px;
+  height: 14px;
+  background: var(--line);
+}
+
 .rd-topline__progress {
   color: var(--ink);
   font-size: var(--t-sm);
-  font-weight: var(--w-label);
+  font-weight: var(--w-title);
 }
 
-.rd-topline__another {
-  margin-left: auto;
+.rd-run-bars {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 4px;
 }
 
-/* ===== 칸 머리 — 제목과 에디터 설정 ===== */
-.rd-panel__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s1) var(--s2);
-  margin-bottom: var(--s2);
+.rd-run-bars i {
+  display: block;
+  width: 20px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
 }
 
-.rd-panel__head .rd-panel__title {
-  margin: 0;
+.rd-run-bars i[data-state="done"] {
+  background: var(--acc-leaf);
 }
 
+.rd-run-bars i[data-state="now"] {
+  background: var(--ink);
+}
+
+/* ===== 에디터 설정 — 검토판 머리 줄의 채우기/빈 종이·공백 보기 ===== */
 .rd-editor__options {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s1);
-}
-
-.rd-toggle {
-  min-height: 32px;
-  padding: 0 var(--s1);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--ink-soft);
-  font: inherit;
-  font-size: var(--t-xs);
-  font-weight: var(--w-label);
-  cursor: pointer;
-  transition:
-    border-color var(--dur) var(--ease),
-    color var(--dur) var(--ease);
-}
-
-.rd-toggle:hover {
-  color: var(--ink);
-}
-
-.rd-toggle[aria-pressed="true"] {
-  border-color: var(--ink);
-  color: var(--ink);
-}
-
-/* 손가락으로 누르는 칩은 44px 높이를 둔다. */
-@media (pointer: coarse) {
-  .rd-toggle {
-    min-height: 44px;
-  }
 }
 
 /* ===== 공백 보기와 빈 칸 힌트 — 에디터 안의 표시 ===== */
@@ -1369,13 +1764,79 @@ pre {
     font-size: var(--t-base);
   }
 
+  /* 휴대폰은 폭이 좁아 한 단계씩 줄인다. 그래도 원래보다 크다. */
+  .rd-practice {
+    --doc-text: 1.125rem; /* 18px */
+    --doc-h1: 1.625rem; /* 26px */
+    --doc-h2: 1.3125rem; /* 21px */
+    --doc-code: 1rem; /* 16px */
+    --editor-text: 1.0625rem; /* 17px */
+  }
+
   .rd-panel {
     padding: var(--s2);
   }
 
-  .rd-a-grid {
+  .rd-practice {
+    min-height: 0;
+  }
+
+  /* 휴대폰: 목표 → 원문을 위아래로. 줄 맞춤과 가운데 기둥은 없다. */
+  .rd-review {
+    --review-gutter: 40px;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--s2);
+    grid-template-rows: none;
+    flex: none;
+    min-height: 0;
+  }
+
+  .rd-review::before,
+  .rd-review__head--gutter,
+  .rd-review__foot--target {
+    display: none;
+  }
+
+  .rd-review__head {
+    padding: var(--s1) var(--s2);
+  }
+
+  .rd-review__head--editor {
+    order: 3;
+    border-top: 1px solid var(--line);
+  }
+
+  .rd-review__target {
+    order: 2;
+    padding: var(--s2);
+  }
+
+  .rd-review__editor {
+    order: 4;
+  }
+
+  .rd-review__foot--editor {
+    order: 5;
+  }
+
+  .rd-review__editor {
+    grid-column: 1;
+  }
+
+  .rd-review__editor .markdown-source-editor__mount .cm-content {
+    padding: var(--s2) var(--s2) var(--s2) var(--s1);
+  }
+
+  .rd-review__foot--editor {
+    grid-column: 1;
+    padding: 0 var(--s2);
+  }
+
+  .rd-review__foot--editor:empty {
+    display: none;
+  }
+
+  .rd-instruction-block {
+    align-items: flex-start;
   }
 
   .rd-bar--mobile-fixed {
