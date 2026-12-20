@@ -34,7 +34,7 @@ export function guideEntry(lang: Lang, mark: MarkId) {
     path,
     url,
     related,
-    title: name + " " + symbols[mark] + " · " + t("nav.guide") + " | Nabi Markdown",
+    title: name + "(" + symbols[mark] + ") — " + t("nav.guide") + " · Nabi Markdown",
     role: t(`role.${mark}`),
     source: t(`source.${mark}`),
     mistake: t(`mistake.${mark}`),

@@ -51,3 +51,42 @@ if (missingAutomationContracts.length > 0) {
 console.log(
   `Production bundle excludes ${testOnlySentinels.length} test-only sentinels and retains ${automationContractSentinels.length} supported automation contract(s) across ${javascriptFiles.length} JavaScript asset(s).`,
 )
+
+// Inspect every generated URL instead of maintaining a second list of marks.
+const site = "https://onsoonlabs.com/nabimd/"
+const sitemap = await readFile("dist/sitemap.xml", "utf8")
+const locations = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1])
+const paths = ["", "convert/", "test/", "guide/", "en/guide/"]
+for (const path of paths) {
+  if (!locations.includes(site + path)) throw new Error(`Sitemap missing ${path}`)
+}
+const koDetails = locations.filter((url) => url.startsWith(site + "guide/") && url !== site + "guide/")
+if (koDetails.length !== 12 || locations.length !== 29 || new Set(locations).size !== 29) {
+  throw new Error("Sitemap must contain five entry pages and 24 guide details")
+}
+const home = await readFile("dist/index.html", "utf8")
+const heads = new Set()
+for (const url of locations) {
+  const path = url.slice(site.length)
+  const html = await readFile(`dist/${path}index.html`, "utf8")
+  if (!html.includes(`<link rel="canonical" href="${url}">`)) throw new Error(`Wrong canonical: ${url}`)
+  if (path) {
+    if (html === home) throw new Error(`Duplicate home: ${path}`)
+    const title = html.match(/<title>(.*?)<\/title>/)?.[1]
+    if (!title || heads.has(title) || title.includes("| ·")) throw new Error(`Wrong title: ${path}`)
+    heads.add(title)
+    if (!/<div id="root"><main/.test(html)) throw new Error(`Missing fallback: ${path}`)
+  }
+  if (path.includes("guide")) {
+    const ko = site + path.replace(/^en\//, "")
+    const en = site + "en/" + path.replace(/^en\//, "")
+    for (const [lang, href] of [["ko", ko], ["en", en]]) {
+      if (!html.includes(`hreflang="${lang}" href="${href}"`)
+        || !sitemap.includes(`<loc>${url}</loc><xhtml:link rel="alternate" hreflang="ko" href="${ko}"/><xhtml:link rel="alternate" hreflang="en" href="${en}"/>`)) {
+        throw new Error(`Missing language pair: ${url}`)
+      }
+    }
+    if (/<h1>[^<]*Nabi Markdown/.test(html)) throw new Error(`Site name in guide heading: ${url}`)
+  }
+}
+console.log("Static pages: 29 URLs, canonical, unique titles, fallback and language pairs verified")

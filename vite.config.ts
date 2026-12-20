@@ -1,4 +1,5 @@
 import { defineConfig } from "vite"
+import { siteUrl, staticPaths, staticPage } from "./src/app/staticPages.ts"
 import react from "@vitejs/plugin-react"
 import { MARKS } from "./src/app/marks.ts"
 import { guideEntry, guideText } from "./src/app/guide.ts"
@@ -22,7 +23,7 @@ export default defineConfig({
       configurePreviewServer(server) {
         server.middlewares.use((req, _res, next) => {
           const url = new URL(req.url ?? "/", "http://localhost")
-          if (/\/guide\/[a-z-]+$/.test(url.pathname)) req.url = url.pathname + "/" + url.search
+          if (/\/(?:convert|test|guide(?:\/[a-z-]+)?)$/.test(url.pathname)) req.url = url.pathname + "/" + url.search
           next()
         })
       },
@@ -36,15 +37,39 @@ export default defineConfig({
         const root = dir ?? "dist"
         const base = (process.env.NABI_BASE_PATH?.trim() || "/").replace(/\/?$/, "/")
         const shell = readFileSync(root + "/index.html", "utf8")
+        const urls = [`<url><loc>${siteUrl}</loc></url>`]
+        const alternates = (ko: string, en: string) =>
+          `<xhtml:link rel="alternate" hreflang="ko" href="${ko}"/><xhtml:link rel="alternate" hreflang="en" href="${en}"/>`
+        for (const path of staticPaths) {
+          const lang = path.startsWith("en/") ? "en" : "ko"
+          const page = staticPage(path, lang)!
+          const isGuide = path.endsWith("guide")
+          const paired = isGuide ? alternates(siteUrl + "guide/", siteUrl + "en/guide/") : ""
+          urls.push(`<url><loc>${page.url}</loc>${paired}</url>`)
+          const links = MARKS.map((mark) => {
+            const entry = guideEntry(lang, mark)
+            return `<a href="${base}${entry.path(lang)}/">${escape(entry.name)}</a>`
+          }).join(" · ")
+          const html = shell.replace('<html lang="ko">', `<html lang="${lang}">`)
+            .replace(/<title>.*?<\/title>/, () => `<title>${escape(page.title)}</title>`)
+            .replace(/((?:name="description"|property="og:(?:title|description|url|locale|locale:alternate)")\s+content=")[^"]+"/g,
+              (_, prefix: string) => prefix + escape(prefix.includes("title") ? page.title : prefix.includes("url") ? page.url : prefix.includes("locale") ? ((lang === "ko") !== prefix.includes("alternate") ? "ko_KR" : "en_US") : page.description) + '"')
+            .replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${page.url}">`)
+            .replace("</head>", (isGuide ? `<link rel="alternate" hreflang="ko" href="${siteUrl}guide/"><link rel="alternate" hreflang="en" href="${siteUrl}en/guide/">` : "") + "</head>")
+            .replace('<div id="root"></div>', () => `<div id="root"><main class="page"><h1>${escape(page.name)}</h1><p>${escape(page.description)}</p><nav><a href="${base}">Nabi Markdown</a> · ${links}</nav></main></div>`)
+          mkdirSync(root + "/" + path, { recursive: true })
+          writeFileSync(root + "/" + path + "/index.html", html)
+        }
         for (const lang of ["ko", "en"] as const)
           for (const mark of MARKS) {
             const t = guideText(lang)
-            const { path, url, title, role, mistake, source, related } = guideEntry(lang, mark)
+            const { path, url, name, title, role, mistake, source, related } = guideEntry(lang, mark)
             const links = MARKS.map((id) => {
               const entry = guideEntry(lang, id)
               return `<a href="${base}${entry.path(lang)}/">${escape(entry.name)}</a>`
             }).join(" · ")
-            const page = shell
+            urls.push(`<url><loc>${url(lang)}</loc>${alternates(url("ko"), url("en"))}</url>`)
+            const page = shell.replace(/<link rel="canonical"[^>]*>/, "")
               .replace('<html lang="ko">', '<html lang="' + lang + '">')
               .replace(/<title>.*?<\/title>/, () => "<title>" + escape(title) + "</title>")
               .replace(
@@ -69,12 +94,13 @@ export default defineConfig({
               .replace(
                 '<div id="root"></div>',
                 () =>
-                  `<div id="root"><main class="page"><h1>${escape(title)}</h1><p>${escape(role)}</p><pre>${escape(source)}</pre><h2>${t("guide.error")}</h2><p>${escape(mistake)}</p><a href="${base}practice?mark=${related}">${t(related === mark ? "guide.try" : "guide.list")}</a><nav>${links}</nav></main></div>`,
+                  `<div id="root"><main class="page"><h1>${escape(name)}</h1><p>${escape(role)}</p><pre>${escape(source)}</pre><h2>${t("guide.error")}</h2><p>${escape(mistake)}</p><a href="${base}practice?mark=${related}">${t(related === mark ? "guide.try" : "guide.list")}</a><nav>${links}</nav></main></div>`,
               )
             const folder = root + "/" + path(lang)
             mkdirSync(folder, { recursive: true })
             writeFileSync(folder + "/index.html", page)
           }
+        writeFileSync(root + "/sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join("")}</urlset>`)
       },
     },
   ],
