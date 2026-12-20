@@ -1,5 +1,8 @@
+import { EditorView } from "@codemirror/view"
+import { Check, Shuffle } from "lucide-react"
 import {
   Fragment,
+  type RefObject,
   type ReactNode,
   useEffect,
   useId,
@@ -23,11 +26,10 @@ import type { TextKey } from "../i18n/ko"
 import type { Translate } from "../i18n/text"
 import { useText } from "../i18n/useText"
 import { type LangProgress, markState } from "../progress/learning"
+import { markSlotsOf, puzzleCursor } from "../editor/markSlots"
 import { InlineCode } from "./InlineCode"
-import {
-  type FlaggedSourceLines,
-  MarkdownSourceEditor,
-} from "./MarkdownSourceEditor"
+import { MarkdownKeys } from "./MarkdownKeys"
+import { type FlaggedSourceLines, MarkdownSourceEditor } from "./MarkdownSourceEditor"
 import { getPlatformFamily, resolveActionShortcut } from "./keyboardShortcut"
 import { RenderedDocumentBody } from "./RenderedDocument"
 import { useRenderLabels } from "./useRenderLabels"
@@ -44,26 +46,25 @@ function markSyntax(mark: MarkId, t: Translate): string {
   return example.startsWith("markExample.") ? t(example as TextKey) : example
 }
 
-function Chevron() {
-  return (
-    <svg aria-hidden="true" fill="none" height="14" viewBox="0 0 14 14" width="14">
-      <path
-        d="M5.5 3 9.5 7l-4 4"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.5"
-      />
-    </svg>
-  )
-}
+// Tab, on-screen keys and failed checks all scroll through CodeMirror.
+// Leave room for the sticky controls even when feedback wraps.
+const practiceScrollMargins = EditorView.scrollMargins.of((view) => {
+  if (window.matchMedia?.("(max-height: 500px)").matches) return null
+  const app = view.dom.closest(".rd")
+  const height = (selector: string) => app?.querySelector<HTMLElement>(selector)?.offsetHeight ?? 0
+  return { top: height(".rd-header") + 8, bottom: height(".rd-bar") + 8 }
+})
+
+type Cursor = ReturnType<typeof puzzleCursor>
 
 function Instruction({
+  cursor,
   sheet,
   showTeaching,
   showSlotHelp,
   onAnother,
 }: {
+  cursor: Cursor
   sheet: PracticeSheet
   showTeaching: boolean
   showSlotHelp: boolean
@@ -74,29 +75,40 @@ function Instruction({
   return (
     <div className="rd-instruction-block">
       <div className="rd-instruction-block__text">
-        <p className="rd-instruction" data-testid="instruction">
-          {problem.prompt} {t("practice.instructionMarks")}{" "}
-          <strong>{markNames(marks, t)}</strong>
+        <h1 className="puzzle-title">
+          {t(sheet.markSlots ? "puzzle.title" : "puzzle.write", { marks: markNames(marks, t) })}
+        </h1>
+        <p className="puzzle-lead">
+          {sheet.markSlots && problem.id === "ko-heading-moa-memo-readme"
+            ? t(cursor?.line === 3 ? "puzzle.install" : "puzzle.initial")
+            : problem.prompt}
         </p>
-        {showTeaching ? (
-          <p className="rd-teaching" data-testid="teaching">
-            <InlineCode text={problem.teaching.howTo} />
+        <details className="puzzle-tips">
+          <summary>{t("puzzle.tips")}</summary>
+          <p className="rd-instruction" data-testid="instruction">
+            {problem.prompt} {t("practice.instructionMarks")} <strong>{markNames(marks, t)}</strong>
           </p>
-        ) : null}
-        {showSlotHelp && sheet.markSlots ? (
-          <p className="rd-teaching" data-testid="slot-help">
-            {t("practice.slotHelp")}
-          </p>
-        ) : null}
+          {showTeaching ? (
+            <p className="rd-teaching" data-testid="teaching">
+              <InlineCode text={problem.teaching.howTo} />
+            </p>
+          ) : null}
+          {showSlotHelp && sheet.markSlots ? (
+            <p className="rd-teaching" data-testid="slot-help">
+              {t("practice.slotHelp")}
+            </p>
+          ) : null}
+        </details>
       </div>
       <button
+        aria-label={t("practice.another")}
         className="rd-btn rd-btn--ghost rd-btn--quiet"
         data-testid="another"
         onClick={onAnother}
         type="button"
       >
-        {t("practice.another")}
-        <Chevron />
+        <span>{t("practice.another")}</span>
+        <Shuffle aria-hidden="true" size={18} />
       </button>
     </div>
   )
@@ -107,11 +119,7 @@ function MyRenderPanel({ source }: { source: string }) {
   const headingId = useId()
   const labels = useRenderLabels()
   return (
-    <section
-      aria-labelledby={headingId}
-      className="rd-panel rd-mine"
-      data-testid="rd-mine"
-    >
+    <section aria-labelledby={headingId} className="rd-panel rd-mine" data-testid="rd-mine">
       <h2 className="rd-panel__title" id={headingId}>
         {t("practice.mine")}
       </h2>
@@ -122,9 +130,7 @@ function MyRenderPanel({ source }: { source: string }) {
   )
 }
 
-function flaggedLinesOf(
-  verdict: SheetVerdict | null,
-): FlaggedSourceLines | null {
+function flaggedLinesOf(verdict: SheetVerdict | null): FlaggedSourceLines | null {
   return verdict?.kind === "retry"
     ? { lines: verdict.lines, failedLines: verdict.failedLines, key: verdict.id }
     : null
@@ -138,7 +144,7 @@ function flaggedLinesOf(
 function shouldFocusEditor(): boolean {
   return (
     typeof window !== "undefined" &&
-    window.matchMedia?.("(pointer: fine) and (min-width: 768px)").matches === true
+    window.matchMedia?.("(pointer: fine) and (min-width: 1024px)").matches === true
   )
 }
 
@@ -194,9 +200,7 @@ function checkMarks(
     }
     return { marks, counts: { right, redo: 0 } }
   }
-  const failed = linesOf(
-    verdict.failedLines ?? (verdict.lines ? [verdict.lines] : []),
-  )
+  const failed = linesOf(verdict.failedLines ?? (verdict.lines ? [verdict.lines] : []))
   const failedSlotLines = slots ? [...failed].filter((line) => slots.has(line)) : []
   if (!slots || failedSlotLines.length === 0) {
     for (const line of failed) marks.set(line, "redo")
@@ -223,13 +227,21 @@ function checkMarks(
  * whole sheet.
  */
 function ReviewSheet({
+  cursor,
+  onCursor,
+  status,
+  viewRef,
   sheet,
   onNext,
   focusOnOpen,
 }: {
   sheet: PracticeSheet
   onNext: (fromKeyboard: boolean) => void
+  cursor: Cursor
+  onCursor: (cursor: Cursor) => void
+  status: ReactNode
   focusOnOpen: boolean
+  viewRef: RefObject<EditorView | null>
 }) {
   // Desktop policy, or the learner arrived here by keyboard from the last
   // document's editor. Read once, when the document opens.
@@ -241,8 +253,50 @@ function ReviewSheet({
   const sheetRef = useRef<HTMLDivElement>(null)
   const targetRef = useRef<HTMLDivElement>(null)
   const bandRef = useRef<HTMLDivElement>(null)
-  const { extension, setMarks } = useRowAlignment({ sheetRef, targetRef, bandRef })
+  const { extension, setMarks } = useRowAlignment({ viewRef, sheetRef, targetRef, bandRef })
   const { target } = sheet.item.problem
+  const [expanded, setExpanded] = useState(false)
+  const [follow] = useState(() =>
+    EditorView.updateListener.of((update) => {
+      if (
+        update.selectionSet ||
+        update.docChanged ||
+        update.transactions.some((tr) => tr.reconfigured)
+      ) {
+        onCursor(puzzleCursor(update.view))
+      }
+    }),
+  )
+  const fill = sheet.markSlots !== null
+  const passed = sheet.verdict?.kind === "pass"
+  const folded = fill && !expanded && !sheet.answerShown && !passed
+  useEffect(() => {
+    const view = viewRef.current
+    if (!view || !fill) return
+    const line = cursor?.line ?? 1
+    const anchors = [...(targetRef.current?.querySelectorAll<HTMLElement>("[data-line]") ?? [])]
+    const fence = anchors.find((el) => el.tagName === "PRE" && Number(el.dataset.line) === line + 1)
+    const nearest =
+      fence ?? anchors.filter((el) => Number(el.dataset.line) <= line).at(-1) ?? anchors[0]
+    for (const el of anchors) el.classList.toggle("goal-line", el === nearest)
+    if (!cursor || sheet.verdict?.kind === "pass" || sheet.answerShown) return
+    const frame = requestAnimationFrame(() => {
+      const active = view.dom.querySelector(".cm-mark-slot--active")
+      if (!active) return
+      const r = active.getBoundingClientRect()
+      const top = document.querySelector(".rd-header")?.getBoundingClientRect().bottom ?? 0
+      const bottom = Math.min(
+        innerHeight,
+        document.querySelector(".rd-bar")?.getBoundingClientRect().top ?? innerHeight,
+      )
+      if (r.bottom > bottom - 6 || r.top < top + 4) {
+        const distance = r.bottom > bottom - 6 ? r.bottom - bottom + 26 : r.top - top - 26
+        if (bottom - top >= r.height && typeof active.scrollIntoView === "function")
+          window.scrollBy(0, distance)
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [cursor, fill, expanded, sheet.verdict, sheet.answerShown, sheet.draft, viewRef])
 
   const { verdict, markSlots } = sheet
   const check = useMemo(() => checkMarks(verdict, markSlots), [verdict, markSlots])
@@ -256,13 +310,33 @@ function ReviewSheet({
   )
 
   return (
-    <div className="rd-review" data-testid="rd-review" ref={sheetRef}>
+    <div
+      className="rd-review"
+      data-passed={passed}
+      data-fill={fill}
+      data-folded={folded}
+      data-headings={sheet.item.marks.length === 1 && sheet.item.marks[0] === "heading"}
+      data-testid="rd-review"
+      ref={sheetRef}
+    >
       <div aria-hidden="true" className="rd-review__band" hidden ref={bandRef} />
       <div className="rd-review__head rd-review__head--target">
         <h2 className="rd-review__label" id={targetHeadingId}>
           {t("practice.target")}
         </h2>
-        <span className="rd-review__note">{t("practice.targetNote")}</span>
+        {fill && !passed && !sheet.answerShown && (
+          <button
+            className="rd-link puzzle-expand"
+            type="button"
+            aria-expanded={!folded}
+            onClick={() => {
+              setExpanded(!expanded)
+              viewRef.current?.requestMeasure()
+            }}
+          >
+            {t(folded ? "puzzle.all" : "puzzle.one")}
+          </button>
+        )}
       </div>
       <div aria-hidden="true" className="rd-review__head rd-review__head--gutter">
         <span className="rd-review__note">{t("practice.gutter")}</span>
@@ -271,11 +345,6 @@ function ReviewSheet({
         <h2 className="rd-review__label" id={editorHeadingId}>
           {t("practice.editor")}
         </h2>
-        {sheet.markSlots ? (
-          <span className="rd-review__note rd-review__note--wide">
-            {t("practice.editorNote")}
-          </span>
-        ) : null}
         <div aria-label={t("editor.options")} className="rd-editor__options" role="group">
           <button
             aria-label={t("editor.blankPage")}
@@ -313,11 +382,7 @@ function ReviewSheet({
           {goal}
         </div>
         {sheet.answerShown ? (
-          <pre
-            aria-label={t("practice.answer")}
-            className="rd-answer"
-            data-testid="rd-answer"
-          >
+          <pre aria-label={t("practice.answer")} className="rd-answer" data-testid="rd-answer">
             <code>{target}</code>
           </pre>
         ) : null}
@@ -331,7 +396,7 @@ function ReviewSheet({
           active={takeFocus}
           blankGuides={sheet.blankGuides}
           escapeHint={t("editor.escapeHint")}
-          extensions={extension}
+          extensions={[extension, practiceScrollMargins, follow]}
           flaggedLines={flaggedLinesOf(sheet.verdict)}
           label={t("practice.editor")}
           markSlots={sheet.markSlots}
@@ -343,6 +408,37 @@ function ReviewSheet({
           value={sheet.draft}
         />
       </section>
+      <div className="puzzle-feedback">
+        {status}
+        {cursor && (
+          <span className="visually-hidden" aria-live="polite">
+            {t("puzzle.place", {
+              line: cursor.line,
+              count: cursor.count,
+              position: cursor.position,
+            })}
+          </span>
+        )}
+      </div>
+      {expanded && fill && (
+        <div className="puzzle-jump">
+          {sheet.markSlots?.guides.map((guide, index) => (
+            <button
+              key={guide.from}
+              type="button"
+              aria-pressed={cursor?.index === index}
+              onClick={() => {
+                const view = viewRef.current
+                const slot = view && markSlotsOf(view)[index]
+                if (view && slot) view.dispatch({ selection: { anchor: slot.to } })
+                setExpanded(false)
+              }}
+            >
+              {index + 1}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="rd-review__foot rd-review__foot--target">{t("practice.docEnd")}</div>
       <div className="rd-review__foot rd-review__foot--editor">
         {check.counts ? (
@@ -393,9 +489,7 @@ function statusOf(sheet: PracticeSheet, t: Translate): Status {
   const { verdict } = sheet
   if (!verdict) return { text: "" }
   if (verdict.kind === "retry") {
-    const message = verdict.messageKey
-      ? t(`engine.${verdict.messageKey}`)
-      : verdict.message
+    const message = verdict.messageKey ? t(`engine.${verdict.messageKey}`) : verdict.message
     if (!verdict.lines) return { text: message }
     const where =
       verdict.lines.from === verdict.lines.to
@@ -449,10 +543,16 @@ function hintLabel(sheet: PracticeSheet, t: Translate): string {
 }
 
 function VerdictBar({
+  reward,
+  highlight,
+  viewRef,
   sheet,
   nextLabel,
   onNext,
 }: {
+  reward?: ReactNode
+  highlight?: string
+  viewRef: RefObject<EditorView | null>
   sheet: PracticeSheet
   nextLabel: string
   onNext: (fromKeyboard: boolean) => void
@@ -464,54 +564,40 @@ function VerdictBar({
   const keyLabel = getPlatformFamily(navigatorLike) === "apple" ? "⌘↩" : "Ctrl+↩"
 
   return (
-    <div
-      className={`rd-bar rd-bar--${tone} rd-bar--mobile-fixed`}
-      data-testid="rd-bar"
-      data-tone={tone}
-    >
+    <div className={`rd-bar rd-bar--${tone}`} data-testid="rd-bar" data-tone={tone}>
       <div className="rd-bar__inner">
-        <p
-          aria-atomic="true"
-          aria-live="polite"
-          className="rd-bar__status"
-          data-testid="rd-status"
-          role="status"
-        >
-          {sheet.hintStep === 1 ? (
-            markHint(sheet, t)
-          ) : (
-            <StatusText status={statusOf(sheet, t)} t={t} />
-          )}
-          {sheet.hintStep === 0 &&
-          sheet.verdict?.kind === "retry" &&
-          sheet.markSlots ? (
-            <span className="rd-bar__keys" data-testid="tab-hint">
-              {" "}
-              {t("verdict.tabHint")}
-            </span>
-          ) : null}
-        </p>
-        <div className="rd-bar__left">
-          <button
-            aria-pressed={sheet.hintStep > 0}
-            className="rd-btn rd-btn--ghost"
-            data-testid="hint"
-            onClick={sheet.advanceHint}
-            type="button"
-          >
-            {hintLabel(sheet, t)}
-          </button>
-          {sheet.canShowAnswer ? (
+        {!passed ? (
+          <MarkdownKeys
+            highlight={highlight}
+            fill={Boolean(sheet.markSlots)}
+            marks={sheet.item.marks}
+            viewRef={viewRef}
+          />
+        ) : null}
+        {passed && reward}
+        {!passed && (
+          <div className="rd-bar__left">
             <button
+              aria-pressed={sheet.hintStep > 0}
               className="rd-btn rd-btn--ghost"
-              data-testid="show-answer"
-              onClick={sheet.showAnswer}
+              data-testid="hint"
+              onClick={sheet.advanceHint}
               type="button"
             >
-              {t("bar.showAnswer")}
+              {hintLabel(sheet, t)}
             </button>
-          ) : null}
-        </div>
+            {sheet.canShowAnswer ? (
+              <button
+                className="rd-btn rd-btn--ghost"
+                data-testid="show-answer"
+                onClick={sheet.showAnswer}
+                type="button"
+              >
+                {t("bar.showAnswer")}
+              </button>
+            ) : null}
+          </div>
+        )}
         {passed ? (
           <button
             aria-keyshortcuts={shortcut.ariaKeyShortcuts}
@@ -533,7 +619,7 @@ function VerdictBar({
             onClick={sheet.check}
             type="button"
           >
-            {t("bar.check")} <kbd aria-hidden="true">{keyLabel}</kbd>
+            <Check aria-hidden="true" /> {t("bar.check")} <kbd aria-hidden="true">{keyLabel}</kbd>
           </button>
         )}
       </div>
@@ -542,12 +628,13 @@ function VerdictBar({
 }
 
 /**
- * One document on the review sheet (variant 1, Jiwon 2026-12-08), the
+ * One document on the open workbook, the
  * verdict bar under the whole sheet; on a phone the goal and the editor
  * stack and the bar sticks to the bottom. A pass adds "what you wrote" under
  * the bar.
  */
 export function PracticeSheetView({
+  reward,
   item,
   progress,
   blankPage,
@@ -558,6 +645,7 @@ export function PracticeSheetView({
   focusOnOpen,
   onAnother,
 }: {
+  reward?: ReactNode
   item: PracticeItem
   progress: LangProgress
   blankPage: boolean
@@ -570,6 +658,9 @@ export function PracticeSheetView({
   focusOnOpen: boolean
   onAnother: () => void
 }) {
+  const [cursor, setCursor] = useState<Cursor>(null)
+  const { t } = useText()
+  const viewRef = useRef<EditorView | null>(null)
   const sheet = usePracticeSheet(item, {
     blankPage,
     onBlankPageChange,
@@ -581,11 +672,9 @@ export function PracticeSheetView({
   const [showTeaching] = useState(() =>
     item.marks.some((mark) => markState(progress, mark) === "new"),
   )
-  // The grey boxes are explained once, on a learner's first document: before
+  // The slots are explained once, on a learner's first document: before
   // any mark has been tried, nothing else says what they are for.
-  const [showSlotHelp] = useState(() =>
-    MARKS.every((mark) => markState(progress, mark) === "new"),
-  )
+  const [showSlotHelp] = useState(() => MARKS.every((mark) => markState(progress, mark) === "new"))
 
   useEffect(() => {
     setCurrentProblemId(item.problem.id)
@@ -598,16 +687,65 @@ export function PracticeSheetView({
     [passedSource],
   )
 
+  const helping = sheet.verdict?.kind === "retry" && sheet.hintStep === 0
+  const help = helping ? cursor?.help : undefined
+  const message =
+    help?.key === "delete"
+      ? t("puzzle.extra")
+      : help?.key === "#" && help.count === 1
+        ? t("puzzle.correct")
+        : help?.key === " " && help.count === 1
+          ? t("puzzle.space")
+          : null
+  const status = (
+    <p
+      aria-atomic="true"
+      aria-live="polite"
+      className="rd-bar__status"
+      data-testid="rd-status"
+      role="status"
+    >
+      {sheet.hintStep === 1 ? (
+        markHint(sheet, t)
+      ) : helping && cursor?.resolved ? (
+        t("puzzle.fixed")
+      ) : message && sheet.item.marks[0] === "heading" ? (
+        message
+      ) : (
+        <StatusText status={statusOf(sheet, t)} t={t} />
+      )}
+      {help && help.count > 0 && sheet.retries >= 2 && help.key !== "delete" && (
+        <span> · {t("puzzle.amount", { count: help.count })}</span>
+      )}
+    </p>
+  )
+
   return (
     <>
       <Instruction
+        cursor={cursor}
         onAnother={onAnother}
         sheet={sheet}
         showSlotHelp={showSlotHelp}
         showTeaching={showTeaching}
       />
-      <ReviewSheet focusOnOpen={focusOnOpen} onNext={onNext} sheet={sheet} />
-      <VerdictBar nextLabel={nextLabel} onNext={onNext} sheet={sheet} />
+      <ReviewSheet
+        cursor={cursor}
+        onCursor={setCursor}
+        status={status}
+        focusOnOpen={focusOnOpen}
+        onNext={onNext}
+        sheet={sheet}
+        viewRef={viewRef}
+      />
+      <VerdictBar
+        reward={reward}
+        highlight={help?.key}
+        nextLabel={nextLabel}
+        onNext={onNext}
+        sheet={sheet}
+        viewRef={viewRef}
+      />
       {myRender}
     </>
   )

@@ -7,11 +7,7 @@ import type { MarkdownBlankGuideSource } from "../editor/markdownBlankGuides"
 import { evaluateProblem } from "../engine/evaluateProblem"
 import { createEvaluationContext } from "../engine/evaluationContext"
 import { diagnoseMatchFailure } from "../engine/matchDiagnostics"
-import type {
-  EngineMessageKey,
-  MatchFailure,
-  MatchFailureItem,
-} from "../engine/types"
+import type { EngineMessageKey, MatchFailure, MatchFailureItem } from "../engine/types"
 import type { PracticeItem } from "./practiceItem"
 
 /** Failed checks on one document before "정답 보기" appears (plan §4.1). */
@@ -70,12 +66,7 @@ function linesOfFailure(
 ): FlaggedLineRange | null {
   const diagnostic =
     failure.diagnostic ??
-    diagnoseMatchFailure(
-      problem,
-      failure.check,
-      createEvaluationContext(checkedSource),
-      0,
-    )
+    diagnoseMatchFailure(problem, failure.check, createEvaluationContext(checkedSource), 0)
   const range = diagnostic.observedRange
   if (!range) return null
   // The range end sits just past the block; back up one so a block that ends
@@ -182,7 +173,9 @@ export function usePracticeSheet(
     [problem, item.marks],
   )
   const [draft, setDraft] = useState(() =>
-    startingDraft(guides, options.blankPage),
+    item.openingKey
+      ? item.openingKey + guides.starterText
+      : startingDraft(guides, options.blankPage),
   )
   const [verdict, setVerdict] = useState<SheetVerdict | null>(null)
   const [retries, setRetries] = useState(0)
@@ -191,7 +184,7 @@ export function usePracticeSheet(
   const [showInvisibles, setShowInvisibles] = useState(false)
   // The mode this document started in; switching modes only resets a draft
   // nobody has touched, so typed work is never thrown away.
-  const [startedBlank, setStartedBlank] = useState(options.blankPage)
+  const [startedBlank, setStartedBlank] = useState(!item.openingKey && options.blankPage)
   const verdictCount = useRef(0)
   // The editor can report a change and run the check shortcut inside the
   // same key event, before React re-renders; the check reads this ref so it
@@ -214,13 +207,12 @@ export function usePracticeSheet(
       retriesBefore: retries,
     })
     if (evaluation.status === "matched") {
+      setAnswerShown(false)
       setVerdict({
         kind: "pass",
         id,
         source: draft,
-        reviews: evaluation.reviewItems
-          .slice(0, REVIEWS_SHOWN)
-          .map((review) => review.message),
+        reviews: evaluation.reviewItems.slice(0, REVIEWS_SHOWN).map((review) => review.message),
       })
       return
     }
@@ -268,10 +260,7 @@ export function usePracticeSheet(
     blankGuides: hintStep === 2 && !startedBlank ? guides : null,
     changeDraft,
     check,
-    advanceHint: useCallback(
-      () => setHintStep((step) => ((step + 1) % 3) as HintStep),
-      [],
-    ),
+    advanceHint: useCallback(() => setHintStep((step) => ((step + 1) % 3) as HintStep), []),
     showAnswer: useCallback(() => setAnswerShown(true), []),
     setBlankPage,
     toggleInvisibles: useCallback(() => setShowInvisibles((shown) => !shown), []),

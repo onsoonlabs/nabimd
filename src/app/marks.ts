@@ -1,5 +1,5 @@
-import type { CurriculumElement } from "../content/curriculumElements"
-import type { TextKey } from "../i18n/ko"
+import type { CurriculumElement } from "../content/curriculumElements.ts"
+import type { TextKey } from "../i18n/ko.ts"
 
 /**
  * The twelve marks of the home map, in map order (plan §4.1·§4.2). Each id is

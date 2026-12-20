@@ -1,3 +1,4 @@
+import { Settings, Volume2, VolumeX } from "lucide-react"
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { useText } from "../i18n/useText"
 import {
@@ -18,7 +19,8 @@ export function SoundToggle() {
       onClick={() => setSoundMuted(!muted)}
       type="button"
     >
-      {muted ? t("sound.off") : t("sound.on")}
+      {muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
+      <span>{muted ? t("sound.off") : t("sound.on")}</span>
     </button>
   )
 }
@@ -63,6 +65,7 @@ export function SettingsMenu({ onClearProgress }: { onClearProgress: () => void 
       <button
         aria-controls={open ? panelId : undefined}
         aria-expanded={open}
+        aria-label={t("settings.open")}
         className="rd-tool"
         data-testid="settings"
         onClick={() => {
@@ -73,10 +76,12 @@ export function SettingsMenu({ onClearProgress }: { onClearProgress: () => void 
         ref={buttonRef}
         type="button"
       >
-        {t("settings.open")}
+        <Settings aria-hidden="true" />
+        <span>{t("settings.open")}</span>
       </button>
       {open ? (
         <div className="rd-settings__panel" id={panelId}>
+          <p className="rd-settings__note">{t("book.local")}</p>
           {cleared ? (
             <p aria-live="polite" className="rd-settings__note">
               {t("settings.cleared")}

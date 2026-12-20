@@ -207,6 +207,8 @@ export function derivePlaintextStarter(target: string): string {
 }
 
 export type MarkdownBlankGuide = {
+  /** Full syntax including spaces, only for puzzle input. */
+  expected?: string
   from: number
   markers: string
 }

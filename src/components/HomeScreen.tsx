@@ -1,3 +1,5 @@
+import { ArrowRight, ChevronRight } from "lucide-react"
+import { navigate } from "../app/routes"
 import { useId } from "react"
 import { MARK_EXAMPLES, MARKS, markNameKey, type MarkId } from "../app/marks"
 import type { PracticeItem } from "../app/practiceItem"
@@ -34,8 +36,7 @@ function MarkMap({
     items === null
       ? undefined
       : INTRO_ORDER.find(
-          (mark) =>
-            hasDocumentForMark(items, mark) && markState(progress, mark) === "new",
+          (mark) => hasDocumentForMark(items, mark) && markState(progress, mark) === "new",
         )
   return (
     <ul className="rd-map" data-testid="mark-map">
@@ -55,15 +56,17 @@ function MarkMap({
               type="button"
             >
               <span className="rd-map__name">{t(markNameKey(mark))}</span>
-              <code className="rd-map__example">{markExample(mark, t)}</code>
+              <code className="rd-map__example">{markExample(mark, t).trimEnd()}</code>
+              <ChevronRight aria-hidden="true" className="rd-map__arrow" size={18} />
               <span className="rd-map__state">
                 <span aria-hidden="true" className="rd-map__dot" />
-                {stateText}
                 {mark === startHere ? (
                   <span className="rd-map__start" data-testid="start-here">
-                    · {t("home.startHere")}
+                    {t("home.startHere")}
                   </span>
-                ) : null}
+                ) : (
+                  stateText
+                )}
               </span>
             </button>
           </li>
@@ -130,11 +133,11 @@ export function HomeScreen({
 }: {
   bank: BankState
   progress: LangProgress
-  onStart: () => void
+  onStart: (key?: string) => void
   onPickMark: (mark: MarkId) => void
   onOpenCookies: () => void
 }) {
-  const { t } = useText()
+  const { t, lang } = useText()
   const { lines } = useCarvedLines()
   const mapHeadingId = useId()
   const ready = bank.status === "ready"
@@ -142,21 +145,70 @@ export function HomeScreen({
   return (
     <>
       <main className="rd-main rd-home">
-        <section className="rd-home__intro">
-          <h1 className="rd-home__headline">{t("home.headline")}</h1>
-          <p className="rd-home__lead">{t("home.lead")}</p>
-          <button
-            className="rd-btn rd-btn--primary rd-btn--large"
-            data-testid="start-run"
-            disabled={!ready}
-            onClick={onStart}
-            type="button"
-          >
-            {t("home.start")}
-          </button>
+        <section className="welcome">
+          <div>
+            <h1>{t("home.puzzle")}</h1>
+            <p>{t("home.lead")}</p>
+            <div className="actions">
+              <button
+                className="rd-btn rd-btn--primary rd-btn--large"
+                data-testid="start-run"
+                disabled={!ready}
+                onClick={() => onStart()}
+                type="button"
+              >
+                {t("home.start")} <ArrowRight aria-hidden="true" size={22} />
+              </button>
+              <button
+                type="button"
+                className="rd-btn rd-btn--ghost"
+                onClick={() => navigate({ name: "test" })}
+              >
+                {t("nav.test")}
+              </button>
+            </div>
+          </div>
+          {!Object.keys(progress.marks).length ? (
+            <div className="demo">
+              <div className="demo-row">
+                <i />
+                <i />
+                {t("home.example")}
+              </div>
+              <div className="actions">
+                {["#", " ", "*", ">"].map((key) => (
+                  <button
+                    key={key}
+                    className={key === " " ? "rd-key rd-key--text" : "rd-key"}
+                    type="button"
+                    disabled={!ready}
+                    onClick={() => onStart(key)}
+                  >
+                    {key === " " ? t("editor.space") : key}
+                  </button>
+                ))}
+              </div>
+              <p>{t("home.demo")}</p>
+            </div>
+          ) : (
+            <div className="demo">
+              <h2>
+                {t("home.progress", {
+                  count: MARKS.filter((mark) => markState(progress, mark) === "familiar").length,
+                })}
+              </h2>
+              <button
+                type="button"
+                className="rd-btn rd-btn--ghost"
+                onClick={() => navigate({ name: "collection" })}
+              >
+                {t("nav.collection")} <ArrowRight aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </section>
         <section aria-labelledby={mapHeadingId} className="rd-home__map">
-          <h2 className="visually-hidden" id={mapHeadingId}>
+          <h2 className="rd-home__map-title" id={mapHeadingId}>
             {t("home.mapHeading")}
           </h2>
           {bank.status === "failed" ? (

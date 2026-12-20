@@ -1,3 +1,5 @@
+import { guideEntry } from "../app/guide"
+import type { MarkId } from "../app/marks"
 import {
   createContext,
   type ReactNode,
@@ -7,13 +9,7 @@ import {
   useMemo,
   useState,
 } from "react"
-import {
-  type Lang,
-  readBrowserLang,
-  storeLang,
-  type Translate,
-  translator,
-} from "./text"
+import { type Lang, readBrowserLang, storeLang, type Translate, translator } from "./text"
 
 type LanguageContextValue = {
   lang: Lang
@@ -34,11 +30,16 @@ function setMeta(selector: string, content: string) {
 export function LanguageProvider({
   children,
   initialLang,
+  routeLang,
+  guide,
 }: {
   children: ReactNode
   initialLang?: Lang
+  routeLang?: Lang
+  guide?: MarkId
 }) {
-  const [lang, setLangState] = useState<Lang>(() => initialLang ?? readBrowserLang())
+  const [saved, setLangState] = useState<Lang>(() => initialLang ?? readBrowserLang())
+  const lang = routeLang ?? saved
   const t = useMemo(() => translator(lang), [lang])
 
   const setLang = useCallback((next: Lang) => {
@@ -48,16 +49,29 @@ export function LanguageProvider({
 
   useEffect(() => {
     document.documentElement.lang = lang
-    document.title = t("meta.title")
-    setMeta('meta[name="description"]', t("meta.description"))
-    setMeta('meta[property="og:title"]', t("meta.title"))
-    setMeta('meta[property="og:description"]', t("meta.description"))
-  }, [lang, t])
+    const entry = guide && guideEntry(lang, guide)
+    document.title = entry?.title ?? t("meta.title")
+    setMeta('meta[name="description"]', entry?.role ?? t("meta.description"))
+    setMeta('meta[property="og:title"]', document.title)
+    setMeta('meta[property="og:description"]', entry?.role ?? t("meta.description"))
+    setMeta('meta[property="og:url"]', entry?.url(lang) ?? "https://onsoonlabs.com/nabimd/")
+    setMeta('meta[property="og:locale"]', lang === "ko" ? "ko_KR" : "en_US")
+    setMeta('meta[property="og:locale:alternate"]', lang === "en" ? "ko_KR" : "en_US")
+    document.head
+      .querySelectorAll("link[rel=canonical],link[hreflang]")
+      .forEach((link) => link.remove())
+    if (entry)
+      for (const locale of [null, "ko", "en"] as const) {
+        const link = document.createElement("link")
+        link.rel = locale ? "alternate" : "canonical"
+        if (locale) link.hreflang = locale
+        link.href = entry.url(locale ?? lang)
+        document.head.append(link)
+      }
+  }, [guide, lang, t])
 
   const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t])
-  return (
-    <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
-  )
+  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
 }
 
 export function useText(): LanguageContextValue {

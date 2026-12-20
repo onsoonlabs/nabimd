@@ -1,3 +1,4 @@
+import { award, type Collection } from "./collection"
 import type { MarkId } from "../app/marks"
 import type { Lang } from "../i18n/text"
 
@@ -23,6 +24,7 @@ export type LangProgress = {
 /** The stored shape of `nabimd.learning.v1` (plan §4.5). */
 export type LearningProgress = {
   v: 1
+  collection?: Collection
   ko: LangProgress
   en: LangProgress
 }
@@ -72,5 +74,11 @@ export function recordCheck(
     check.problemId,
     ...current.recentIds.filter((id) => id !== check.problemId),
   ].slice(0, RECENT_LIMIT)
-  return { ...progress, [lang]: { marks, recentIds } }
+  const next = { ...progress, [lang]: { marks, recentIds } }
+  if (check.passed)
+    next.collection = award(next, FAMILIAR_PASSES, {
+      doc: lang + ":" + check.problemId,
+      at: check.at,
+    })
+  return next
 }

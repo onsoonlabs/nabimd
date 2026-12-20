@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { deriveMarkdownBlankGuides } from "../content/plaintextStarter"
+import { puzzleKeys, repair } from "../editor/puzzle"
 import { alignMarkSlots } from "../editor/markSlots"
 import { evaluateProblem } from "../engine/evaluateProblem"
 import { englishItems } from "./bankEn"
@@ -9,20 +10,14 @@ import type { PracticeItem } from "./practiceItem"
 
 function fill(item: PracticeItem) {
   const { target, starterText } = item.problem
-  return focusedBlankSource(
-    target,
-    starterText,
-    item.marks,
-    deriveMarkdownBlankGuides(target),
-  )
+  return focusedBlankSource(target, starterText, item.marks, deriveMarkdownBlankGuides(target))
 }
 
 describe("fill mode for one document", () => {
   it("writes the title in and leaves only the fences blank on a code-block page", () => {
     const item = koreanItems().find(
       (candidate) =>
-        candidate.marks.join() === "code-block" &&
-        candidate.problem.target.startsWith("# "),
+        candidate.marks.join() === "code-block" && candidate.problem.target.startsWith("# "),
     )!
     const source = fill(item)
     expect(source.starterText.startsWith("# ")).toBe(true)
@@ -34,6 +29,26 @@ describe("fill mode for one document", () => {
     expect([...marksInBlank("-[][")].sort()).toEqual(["link", "task-list"])
   })
 
+  it("rebuilds every goal one keypad character at a time with an actionable hint", () => {
+    for (const item of [...koreanItems(), ...englishItems()]) {
+      const source = fill(item)
+      const available = [...puzzleKeys(item.marks), " "]
+      let draft = source.starterText
+      for (const [index, guide] of source.guides.entries()) {
+        let typed = ""
+        for (const key of guide.expected!) {
+          const slot = alignMarkSlots(draft, source)![index]!
+          expect(repair(guide.expected!, typed).key).toBe(key)
+          expect(available, item.problem.id).toContain(key)
+          draft = draft.slice(0, slot.to) + key + draft.slice(slot.to)
+          typed += key
+        }
+      }
+      expect(draft, item.problem.id).toBe(item.problem.target)
+      expect(evaluateProblem(item.problem, draft).status, item.problem.id).toBe("matched")
+    }
+  }, 30000)
+
   it("fits every document: blanks to fill, and the goal is the blanks filled in", () => {
     for (const item of [...koreanItems(), ...englishItems()]) {
       const source = fill(item)
@@ -41,10 +56,9 @@ describe("fill mode for one document", () => {
       expect(alignMarkSlots(item.problem.target, source), item.problem.id).toHaveLength(
         source.guides.length,
       )
-      expect(
-        evaluateProblem(item.problem, source.starterText).status,
-        item.problem.id,
-      ).not.toBe("matched")
+      expect(evaluateProblem(item.problem, source.starterText).status, item.problem.id).not.toBe(
+        "matched",
+      )
     }
   })
 })

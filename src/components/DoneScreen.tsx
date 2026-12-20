@@ -1,3 +1,4 @@
+import { navigate } from "../app/routes"
 import { useEffect, useId } from "react"
 import { MARKS, markNameKey, type MarkId } from "../app/marks"
 import type { PracticeItem } from "../app/practiceItem"
@@ -92,9 +93,7 @@ export function DoneScreen({
 
   return (
     <main className="rd-main rd-done" data-testid="done">
-      <h1 className="rd-done__title">
-        {written.length > 0 ? t("done.title") : t("done.empty")}
-      </h1>
+      <h1 className="rd-done__title">{written.length > 0 ? t("done.title") : t("done.empty")}</h1>
       {written.length > 0 ? (
         <div className="rd-done__facts" data-testid="done-facts">
           {firstTry > 0 ? <p>{t("done.firstTry", { count: firstTry })}</p> : null}
@@ -107,6 +106,13 @@ export function DoneScreen({
         </div>
       ) : null}
       <div className="rd-done__actions">
+        <button
+          className="rd-btn rd-btn--ghost"
+          type="button"
+          onClick={() => navigate({ name: "collection" })}
+        >
+          {t("nav.collection")}
+        </button>
         <button
           className="rd-btn rd-btn--primary rd-btn--large"
           data-testid="again"

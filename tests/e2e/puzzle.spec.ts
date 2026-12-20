@@ -1,0 +1,145 @@
+import { test, expect, type Page } from "@playwright/test"
+import { koreanItems } from "../../src/app/bankKo"
+import { getCurriculumElements } from "../../src/content/curriculumElements"
+import { derivePlaintextStarter } from "../../src/content/plaintextStarter"
+import { isMark } from "../../src/app/marks"
+import { MARKS } from "../../src/app/marks"
+import { focusedBlankSource } from "../../src/app/focusSlots"
+import { deriveMarkdownBlankGuides } from "../../src/content/plaintextStarter"
+import { translator } from "../../src/i18n/text"
+import { runtime, readDraft, replaceDraft, useLanguage } from "./support/practice"
+
+const banks = {
+  ko: koreanItems(),
+  en: Object.values(runtime.levels)
+    .flat()
+    .flatMap((problem) => {
+      const marks = getCurriculumElements(problem)
+      return problem.flavor === "standard" && marks.length && marks.every(isMark)
+        ? [
+            {
+              problem: { ...problem, starterText: derivePlaintextStarter(problem.target) },
+              marks,
+              mixed: marks.length > 1,
+            },
+          ]
+        : []
+    }),
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("nabimd.consent.v1", JSON.stringify({ v: 1, analytics: false })),
+  )
+})
+
+async function solve(page: Page, lang: "ko" | "en") {
+  const t = translator(lang)
+  await page.locator(".puzzle-cell").first().waitFor({ state: "attached" })
+  const id = await page.getByTestId("practice").getAttribute("data-problem-id")
+  const item = banks[lang].find((i) => i.problem.id === id)!
+  const { target, starterText } = item.problem
+  const { guides } = focusedBlankSource(
+    target,
+    starterText,
+    item.marks,
+    deriveMarkdownBlankGuides(target),
+  )
+  const group = page.locator(".rd-keys")
+  for (const [index, guide] of guides.entries()) {
+    const keys = [...guide.expected!].map((k) => (k === " " ? t("editor.space") : k))
+    if (index) keys.unshift(t("editor.nextSlot"))
+    for (const key of keys) {
+      const button = group.getByRole("button", { name: key, exact: true })
+      if (!(await button.count())) {
+        await group
+          .getByRole("button", { name: t(/[1-4.]/.test(key) ? "puzzle.num" : "puzzle.sym") })
+          .click()
+      }
+      await button.click()
+    }
+  }
+  expect(await readDraft(page), id!).toBe(target)
+  await page.getByTestId("check").click()
+  await expect(page.getByTestId("next")).toBeVisible()
+}
+
+for (const lang of ["ko", "en"] as const) {
+  test(lang + " single marks and mixed documents via the keypad", async ({ page }) => {
+    test.setTimeout(180000)
+    await useLanguage(page, lang)
+    const bank = banks[lang]
+    const items = MARKS.map((mark) => bank.find((i) => !i.mixed && i.marks[0] === mark)).filter(
+      (i) => !!i,
+    )
+    expect(items.length).toBe(lang === "ko" ? 12 : 11)
+    const extra =
+      lang === "ko"
+        ? [
+            "ko-ordered-list-day-trip",
+            "ko-code-block-ai-explain-code",
+            "ko-task-list-moving-prep",
+            "ko-mixed-camping-groceries",
+          ]
+        : [
+            "l1-heading-depth-dog-leash",
+            "l5-pr-guard-duplicate-export-description",
+            "l5-bug-duplicate-webhook-retry-report",
+          ]
+    for (const id of new Set([...items.map((i) => i.problem.id), ...extra]))
+      await test.step(id, async () => {
+        await page.goto("./practice?doc=" + id)
+        await solve(page, lang)
+      })
+  })
+}
+for (const width of [390, 1366]) {
+  test.describe(String(width), () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: width < 500, isMobile: width < 500 })
+    test("five keypad-only documents from home to summary", async ({ page }) => {
+      test.setTimeout(120000)
+      await useLanguage(page, "ko")
+      await page.goto("./")
+      await page.getByTestId("start-run").click()
+      for (let i = 0; i < 5; i++) {
+        await expect(page.getByTestId("run-progress")).toContainText(i + 1 + "/5")
+        await solve(page, "ko")
+        if (!i) await expect(page.locator(".reward")).toBeVisible()
+        await page.getByTestId("next").click()
+      }
+      await expect(page.getByTestId("done")).toBeVisible()
+    })
+  })
+}
+
+test("repair only the missing or extra character on the installation line", async ({ page }) => {
+  await useLanguage(page, "ko")
+  const item = banks.ko.find((i) => i.problem.id === "ko-heading-moa-memo-readme")!
+  for (const [typed, needed] of [
+    ["", "#"],
+    ["# ", "#"],
+    ["##", "공백"],
+    ["### ", "앞 글자 지우기"],
+    ["##  ", ""],
+  ] as const) {
+    await page.goto("./practice?doc=" + item.problem.id)
+    await replaceDraft(page, item.problem.target.replace("## 설치", typed + "설치"))
+    const cue = page.locator(".rd-key[data-needed]")
+    await expect(cue).toHaveCount(0)
+    await page.getByTestId("check").click()
+    if (needed) {
+      await expect(cue).toHaveAccessibleName(needed)
+      if (!typed) {
+        await page.getByTestId("check").click()
+        await expect(page.getByTestId("show-answer")).toBeVisible()
+        await cue.click()
+        await cue.click()
+      }
+      await cue.click()
+      await expect.poll(() => readDraft(page)).toBe(item.problem.target)
+      await page.getByTestId("check").click()
+    }
+    await expect(page.getByTestId("next")).toBeVisible()
+    await expect(cue).toHaveCount(0)
+  }
+})
