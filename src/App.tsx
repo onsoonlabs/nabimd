@@ -394,6 +394,7 @@ export function App() {
   const first = useRef(route).current
   return (
     <LanguageProvider
+      screenPath={route.name === "guide" ? (route.lang === "en" ? "en/guide" : "guide") : route.name}
       initialLang={first.name === "guide" ? first.lang : undefined}
       guide={route.name === "guide" ? route.mark : undefined}
       routeLang={route.name === "guide" ? route.lang : undefined}

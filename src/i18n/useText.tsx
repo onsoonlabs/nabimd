@@ -1,3 +1,4 @@
+import { staticPage, siteUrl } from "../app/staticPages"
 import { guideEntry } from "../app/guide"
 import type { MarkId } from "../app/marks"
 import {
@@ -32,11 +33,13 @@ export function LanguageProvider({
   initialLang,
   routeLang,
   guide,
+  screenPath,
 }: {
   children: ReactNode
   initialLang?: Lang
   routeLang?: Lang
   guide?: MarkId
+  screenPath?: string
 }) {
   const [saved, setLangState] = useState<Lang>(() => initialLang ?? readBrowserLang())
   const lang = routeLang ?? saved
@@ -50,25 +53,31 @@ export function LanguageProvider({
   useEffect(() => {
     document.documentElement.lang = lang
     const entry = guide && guideEntry(lang, guide)
-    document.title = entry?.title ?? t("meta.title")
-    setMeta('meta[name="description"]', entry?.role ?? t("meta.description"))
+    const path = screenPath ?? ""
+    const page = staticPage(path, lang)
+    document.title = entry?.title ?? page?.title ?? t("meta.title")
+    setMeta('meta[name="description"]', entry?.role ?? page?.description ?? t("meta.description"))
     setMeta('meta[property="og:title"]', document.title)
-    setMeta('meta[property="og:description"]', entry?.role ?? t("meta.description"))
-    setMeta('meta[property="og:url"]', entry?.url(lang) ?? "https://onsoonlabs.com/nabimd/")
+    setMeta('meta[property="og:description"]', entry?.role ?? page?.description ?? t("meta.description"))
+    setMeta('meta[property="og:url"]', entry?.url(lang) ?? page?.url ?? siteUrl)
     setMeta('meta[property="og:locale"]', lang === "ko" ? "ko_KR" : "en_US")
     setMeta('meta[property="og:locale:alternate"]', lang === "en" ? "ko_KR" : "en_US")
     document.head
       .querySelectorAll("link[rel=canonical],link[hreflang]")
       .forEach((link) => link.remove())
-    if (entry)
-      for (const locale of [null, "ko", "en"] as const) {
+    const canonical = document.createElement("link")
+    canonical.rel = "canonical"
+    canonical.href = entry?.url(lang) ?? page?.url ?? siteUrl
+    document.head.append(canonical)
+    if (entry || path.endsWith("guide"))
+      for (const locale of ["ko", "en"] as const) {
         const link = document.createElement("link")
-        link.rel = locale ? "alternate" : "canonical"
-        if (locale) link.hreflang = locale
-        link.href = entry.url(locale ?? lang)
+        link.rel = "alternate"
+        link.hreflang = locale
+        link.href = entry ? entry.url(locale) : siteUrl + (locale === "en" ? "en/" : "") + "guide/"
         document.head.append(link)
       }
-  }, [guide, lang, t])
+  }, [guide, screenPath, lang, t])
 
   const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t])
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
