@@ -23,6 +23,18 @@ it("keeps the first number of an ordered list in both clipboard formats", () => 
   expect(formatted("- Draft", t).html).toContain("<ul>")
 })
 
+it("resolves references from nested blocks in document order in both formats", () => {
+  const { plain, html } = formatted(
+    "[Docs][ref] and [Help][faq]\n\n> [ref]: https://example.com/docs\n\n" +
+      "- [faq]: /help\n\n[ref]: /later",
+    t,
+  )
+  for (const output of [plain, html]) {
+    expect(output).toContain("Docs (https://example.com/docs) and Help (/help)")
+    expect(output).not.toContain("/later")
+  }
+})
+
 it("generates only inert text and formatted tags, never active HTML or remote resources", () => {
   const { plain, html } = formatted(
     "# Test\n\n**A** [link](https://example.com) ![alt](https://example.com/image)\n\n<img src=x onerror=alert(1)>",

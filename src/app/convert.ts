@@ -48,9 +48,16 @@ function escape(value: string) {
 
 export function formatted(source: string, t: Translate) {
   const root = parseMarkdownSource(source)
-  const refs = new Map(
-    root.children.flatMap((n) => (n.type === "definition" ? [[n.identifier, n.url] as const] : [])),
-  )
+  // References are document-wide, even inside a list or quote. The first definition wins.
+  const refs = new Map<string, string>()
+  function collectDefinitions(node: Nodes) {
+    if (node.type === "definition" && !refs.has(node.identifier)) {
+      refs.set(node.identifier, node.url)
+    }
+    if ("children" in node) node.children.forEach(collectDefinitions)
+  }
+  collectDefinitions(root)
+
   let cells = 0
   function render(node: Nodes, rich: boolean, index = 0, start?: number): string {
     const text = (s: string) => (rich ? escape(s) : s)
