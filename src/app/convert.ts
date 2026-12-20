@@ -1,0 +1,152 @@
+import type { Nodes } from "mdast"
+import { parseMarkdownSource } from "../markdown/parser"
+import type { Translate } from "../i18n/text"
+
+class ConversionError extends Error {}
+
+export function tableSource(input: string, header: boolean, t: Translate) {
+  const lines = input.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n")
+  const rows: string[][] = []
+  let width = 0
+  for (const line of lines) {
+    const row: string[] = []
+    for (const raw of line.split("\t")) {
+      if (raw.startsWith('"') && !/^"(?:[^"]|"")*"$/.test(raw)) {
+        throw new ConversionError(t("convert.cell", { row: rows.length + 1, col: row.length + 1 }))
+      }
+      const cell = raw.startsWith('"') ? raw.slice(1, -1).replaceAll('""', '"') : raw
+      row.push(
+        cell
+          .replace(/[\\|`*_[\]~<>&]/g, "\\$&")
+          .replace(/^ +| +$/g, (s) => "&#32;".repeat(s.length)),
+      )
+    }
+    rows.push(row)
+    width = Math.max(width, row.length)
+    if (width * (rows.length + (header ? 0 : 1)) > 10000)
+      throw new ConversionError(t("convert.limit"))
+  }
+  const padded = rows.some((row) => row.length !== width)
+  const cols = Array.from({ length: width }, (_, i) => i)
+  if (!header) rows.unshift(cols.map((i) => t("convert.col", { n: i + 1 })))
+  rows.splice(
+    1,
+    0,
+    cols.map(() => "---"),
+  )
+  const source = rows
+    .map((row) => "| " + cols.map((i) => row[i] ?? "").join(" | ") + " |")
+    .join("\n")
+  return { source, padded }
+}
+
+// Only tags from this renderer reach the clipboard. URLs are shown as text,
+// so copying and previewing never loads an image or opens a link.
+function escape(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+}
+
+export function formatted(source: string, t: Translate) {
+  const root = parseMarkdownSource(source)
+  // References are document-wide, even inside a list or quote. The first definition wins.
+  const refs = new Map<string, string>()
+  function collectDefinitions(node: Nodes) {
+    if (node.type === "definition" && !refs.has(node.identifier)) {
+      refs.set(node.identifier, node.url)
+    }
+    if ("children" in node) node.children.forEach(collectDefinitions)
+  }
+  collectDefinitions(root)
+
+  let cells = 0
+  function render(node: Nodes, rich: boolean, index = 0, start?: number): string {
+    const text = (s: string) => (rich ? escape(s) : s)
+    const tag = (name: string, value: string) =>
+      rich ? "<" + name + ">" + value + "</" + name + ">" : value
+    const children = (sep = "") =>
+      "children" in node
+        ? node.children
+            .map((n, i) =>
+              render(
+                n,
+                rich,
+                i,
+                node.type === "list" && node.ordered ? (node.start ?? 1) : undefined,
+              ),
+            )
+            .join(rich ? "" : sep)
+        : ""
+    switch (node.type) {
+      case "text":
+      case "html":
+        return text(node.value)
+      case "heading":
+        return tag("h" + node.depth, children())
+      case "paragraph":
+        return tag("p", children())
+      case "strong":
+        return tag("strong", children())
+      case "emphasis":
+        return tag("em", children())
+      case "delete":
+        return tag("del", children())
+      case "blockquote":
+        return tag("blockquote", children("\n"))
+      case "code":
+        return tag("pre", tag("code", text(node.value)))
+      case "inlineCode":
+        return tag("code", text(node.value))
+      case "break":
+        return rich ? "<br>" : "\n"
+      case "thematicBreak":
+        return rich ? "<hr>" : "———"
+      case "image":
+      case "imageReference":
+        return text(node.alt ?? "")
+      case "link":
+      case "linkReference": {
+        const url = node.type === "link" ? node.url : refs.get(node.identifier)
+        const label = children()
+        return !url || label === text(url) ? label : label + " (" + text(url) + ")"
+      }
+      case "list":
+        if (rich && node.ordered && node.start != null && node.start !== 1) {
+          return `<ol start="${node.start}">${children()}</ol>`
+        }
+        return tag(node.ordered ? "ol" : "ul", children("\n"))
+      case "listItem": {
+        const tick = node.checked == null ? "" : node.checked ? "☑ " : "☐ "
+        const bullet = start != null ? start + index + ". " : "• "
+        return tag("li", (rich ? "" : bullet) + tick + children("\n"))
+      }
+      case "table":
+        return tag("table", children("\n"))
+      case "tableRow": {
+        if (!rich && (cells += node.children.length) > 10000)
+          throw new ConversionError(t("convert.limit"))
+        return tag(
+          "tr",
+          node.children
+            .map((n) => tag(index ? "td" : "th", render(n, rich)))
+            .join(rich ? "" : "\t"),
+        )
+      }
+      case "definition":
+        return ""
+      default:
+        return children(node.type === "root" ? "\n\n" : "")
+    }
+  }
+  return { plain: render(root, false), html: render(root, true) }
+}
+
+export function convert(input: string, table: boolean, header: boolean, t: Translate) {
+  if (input.length > 100000) return { error: t("convert.limit") }
+  if (!input) return { source: "", plain: "", html: "", padded: false }
+  try {
+    if (table) return { ...tableSource(input, header, t), plain: "", html: "" }
+    return { ...formatted(input, t), source: input, padded: false }
+  } catch (error) {
+    return { error: error instanceof ConversionError ? error.message : t("convert.invalid") }
+  }
+}

@@ -8,10 +8,11 @@ export type BankState =
   | { status: "failed"; lang: Lang }
   | { status: "ready"; lang: Lang; items: readonly PracticeItem[] }
 
-export function useBank(lang: Lang): BankState {
+export function useBank(lang: Lang, enabled = true): BankState {
   const [state, setState] = useState<BankState>({ status: "loading", lang })
 
   useEffect(() => {
+    if (!enabled) return
     let live = true
     setState((current) =>
       current.lang === lang && current.status === "ready"
@@ -29,7 +30,7 @@ export function useBank(lang: Lang): BankState {
     return () => {
       live = false
     }
-  }, [lang])
+  }, [lang, enabled])
 
   // A state left over from the other language is never handed out.
   return state.lang === lang ? state : { status: "loading", lang }

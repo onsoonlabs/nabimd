@@ -10,4 +10,5 @@ export type PracticeItem = {
   problem: NormalizedProblem
   marks: readonly [MarkId, ...MarkId[]]
   mixed: boolean
+  openingKey?: string
 }

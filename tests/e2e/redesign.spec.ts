@@ -65,7 +65,7 @@ test("① a first visit lands on the map of twelve marks", async ({ page }) => {
   const errors = collectRuntimeErrors(page)
   await page.goto("./")
   await expect(
-    page.getByRole("heading", { level: 1, name: "실제 문서를 마크다운으로 직접 써 보는 연습이다." }),
+    page.getByRole("heading", { level: 1, name: "마크다운, 한 칸씩 맞추기" }),
   ).toBeVisible()
   const cells = page.getByTestId("mark-map").getByRole("button")
   await expect(cells).toHaveCount(12)
@@ -228,7 +228,7 @@ test("⑧ a document can be opened, written and passed with the keyboard alone",
   await page.goto("./")
   const focusedMark = () =>
     page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.mark)
-  for (let step = 0; step < 20 && (await focusedMark()) !== "blockquote"; step += 1) {
+  for (let step = 0; step < 32 && (await focusedMark()) !== "blockquote"; step += 1) {
     await page.keyboard.press("Tab")
   }
   expect(await focusedMark()).toBe("blockquote")
@@ -333,9 +333,39 @@ test("axe finds no critical problem on any Korean mark's document, before and af
   }
 })
 
+test("wrapped lines keep the check and answer buttons steady on a tablet", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await page.goto("./practice?doc=ko-heading-moa-memo-readme")
+  await page.getByTestId("check").click()
+  await page.getByTestId("check").click()
+  await page.getByTestId("show-answer").click()
+  await expect(page.getByTestId("rd-answer")).toBeVisible()
+})
+
 test.describe("on a touch phone", () => {
   const { viewport, userAgent, deviceScaleFactor } = devices["Pixel 7"]
   test.use({ viewport, userAgent, deviceScaleFactor, hasTouch: true, isMobile: true })
+
+  test("fills and corrects a document with the on-screen keys alone", async ({ page }) => {
+    await page.goto("./practice?doc=ko-heading-moa-memo-readme")
+    const keys = page.getByRole("group", { name: "마크다운 기호 입력" })
+    const tap = (name: string) => keys.getByRole("button", { name, exact: true }).tap()
+    await tap("*")
+    await tap("앞 글자 지우기")
+    for (const depth of [1, 2, 2]) {
+      if (depth === 2) await tap("다음 칸")
+      for (let i = 0; i < depth; i++) await tap("#")
+      await tap("공백")
+    }
+    await expect(editorContent(page)).not.toBeFocused()
+    await expect.poll(() => page.evaluate(() => {
+      const slot = document.querySelector(".cm-mark-slot--active")!.getBoundingClientRect()
+      const bar = document.querySelector(".rd-bar")!.getBoundingClientRect()
+      return slot.bottom <= bar.top && slot.top >= 0
+    })).toBe(true)
+    await page.getByTestId("check").tap()
+    await expect(page.getByTestId("rd-bar")).toHaveAttribute("data-tone", "pass")
+  })
 
   test("⑨ hides Ctrl+↵ and gives the editor chips a finger's height", async ({ page }) => {
     await page.goto("./")

@@ -1,5 +1,7 @@
+import { award, readCollection } from "./collection"
 import { isMark } from "../app/marks"
 import {
+  FAMILIAR_PASSES,
   emptyLangProgress,
   emptyProgress,
   type LangProgress,
@@ -15,26 +17,24 @@ export const LEARNING_STORAGE_KEY = "nabimd.learning.v1"
  * The retired drill kept its progress in sessionStorage under these keys.
  * They are removed unread on the first visit (plan §4.5).
  */
-export const RETIRED_SESSION_KEYS = [
-  "nabimd.progress.v5",
-  "nabimd.session-seed.v1",
-] as const
+export const RETIRED_SESSION_KEYS = ["nabimd.progress.v5", "nabimd.session-seed.v1"] as const
 
 export type StoredLearning = LearningProgress & {
   /** The editor's "start from a blank page" choice, remembered per browser. */
   blankPage?: boolean
 }
 
-function createMemoryStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
+function createMemoryStorage(): KeyValueStorage {
   const values = new Map<string, string>()
   return {
+    temporary: true,
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => void values.set(key, value),
     removeItem: (key) => void values.delete(key),
   }
 }
 
-type KeyValueStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">
+type KeyValueStorage = { temporary?: boolean } & Pick<Storage, "getItem" | "setItem" | "removeItem">
 
 /**
  * localStorage when it works; otherwise (Safari private windows, blocked
@@ -44,8 +44,19 @@ export function resolveLearningStorage(): KeyValueStorage {
   try {
     const storage = window.localStorage
     const probe = "__nabimd_learning_probe__"
-    storage.setItem(probe, "1")
-    storage.removeItem(probe)
+    try {
+      storage.setItem(probe, "1")
+      storage.removeItem(probe)
+    } catch {
+      // A full store may still have readable progress and allow deletion.
+      if (storage.getItem(LEARNING_STORAGE_KEY) === null) return createMemoryStorage()
+      return {
+        temporary: true,
+        getItem: (key) => storage.getItem(key),
+        setItem: (key, value) => storage.setItem(key, value),
+        removeItem: (key) => storage.removeItem(key),
+      }
+    }
     return storage
   } catch {
     return createMemoryStorage()
@@ -57,9 +68,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function count(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0
-    ? value
-    : null
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null
 }
 
 /** Keeps the readable parts of one language; anything malformed is dropped. */
@@ -79,9 +88,7 @@ function readLang(value: unknown): LangProgress {
     }
   }
   const recentIds = Array.isArray(value.recentIds)
-    ? value.recentIds
-        .filter((id): id is string => typeof id === "string")
-        .slice(0, RECENT_LIMIT)
+    ? value.recentIds.filter((id): id is string => typeof id === "string").slice(0, RECENT_LIMIT)
     : []
   return { marks, recentIds }
 }
@@ -91,12 +98,16 @@ export function parseLearning(raw: string | null): StoredLearning {
   try {
     const value: unknown = JSON.parse(raw)
     if (!isRecord(value) || value.v !== 1) return emptyProgress()
-    return {
+    const progress: StoredLearning = {
       v: 1,
       ko: readLang(value.ko),
       en: readLang(value.en),
       ...(typeof value.blankPage === "boolean" ? { blankPage: value.blankPage } : {}),
     }
+    if (value.collection) progress.collection = readCollection(value.collection)
+    const earned = award(progress, FAMILIAR_PASSES)
+    if (earned.ids.length || progress.collection) progress.collection = earned
+    return progress
   } catch {
     return emptyProgress()
   }
@@ -113,8 +124,9 @@ export function loadLearning(storage: KeyValueStorage): StoredLearning {
 export function saveLearning(storage: KeyValueStorage, learning: StoredLearning) {
   try {
     storage.setItem(LEARNING_STORAGE_KEY, JSON.stringify(learning))
+    return !storage.temporary
   } catch {
-    // A full or blocked store keeps progress for this page only.
+    return false
   }
 }
 

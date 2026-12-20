@@ -15,10 +15,8 @@ import {
   WidgetType,
 } from "@codemirror/view"
 import { type FlaggedLineRange, keepsFlaggedLines } from "./flaggedLine"
-import {
-  matchedMarkerCount,
-  type MarkdownBlankGuideSource,
-} from "./markdownBlankGuides"
+import { repair, tiles } from "./puzzle"
+import { matchedMarkerCount, type MarkdownBlankGuideSource } from "./markdownBlankGuides"
 
 /**
  * One place where the target has a mark and the starter text does not: the
@@ -32,13 +30,12 @@ export type MarkSlot = {
   from: number
   to: number
   markers: string
+  expected?: string
 }
 
 function isFilled(doc: string, slot: MarkSlot): boolean {
-  return (
-    matchedMarkerCount(doc.slice(slot.from, slot.to), slot.markers) >=
-    slot.markers.length
-  )
+  if (slot.expected) return doc.slice(slot.from, slot.to) === slot.expected
+  return matchedMarkerCount(doc.slice(slot.from, slot.to), slot.markers) >= slot.markers.length
 }
 
 /**
@@ -79,10 +76,7 @@ function placeProse(
  * typing in a slot and pasting a finished answer both pass, while a change
  * to any other character does not.
  */
-export function alignMarkSlots(
-  doc: string,
-  source: MarkdownBlankGuideSource,
-): MarkSlot[] | null {
+export function alignMarkSlots(doc: string, source: MarkdownBlankGuideSource): MarkSlot[] | null {
   const starterLines = source.starterText.split("\n")
   const docLines = doc.split("\n")
   if (docLines.length !== starterLines.length) return null
@@ -118,6 +112,7 @@ export function alignMarkSlots(
         from: docStart + (previous === undefined ? 0 : previous + 1),
         to: docStart + (columns[guide.column] ?? docLine.length),
         markers: guide.markers,
+        expected: source.guides[guide.id]?.expected,
       })
     }
     starterStart += starterLine.length + 1
@@ -200,7 +195,49 @@ function slotAt(slots: readonly MarkSlot[], head: number): number {
   return slots.findIndex((slot) => head >= slot.from && head <= slot.to)
 }
 
-function decorate(state: Omit<SlotState, "decorations">, head: number) {
+function decorate(state: Omit<SlotState, "decorations">, head: number, doc: Text) {
+  if (state.slots[0]?.expected) {
+    const ranges = []
+    const lines = new Set<number>()
+    for (const slot of state.slots) {
+      const line = doc.lineAt(slot.from)
+      lines.add(line.from)
+      const flagged = state.flagged.has(slot.id)
+      const cells = tiles(slot.expected!, doc.sliceString(slot.from, slot.to), flagged)
+      const inside = head >= slot.from && head <= slot.to
+      const selected =
+        cells.find((cell) => cell.extra && cell.offset + 1 === head - slot.from) ??
+        cells.find((cell) => cell.offset === head - slot.from) ??
+        cells.at(-1)
+      for (const cell of cells) {
+        const from = slot.from + cell.offset
+        const active = inside && selected === cell
+        const classes = [
+          "cm-mark-slot",
+          "puzzle-cell",
+          active ? "cm-mark-slot--active" : "",
+          active && flagged && cell.extra ? "puzzle-retry" : "",
+          cell.value === " " ? "puzzle-space" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")
+        ranges.push(
+          cell.value
+            ? Decoration.mark({ class: classes }).range(from, from + 1)
+            : Decoration.widget({ side: 1, widget: new EmptySlotWidget(classes) }).range(from),
+        )
+      }
+    }
+    const current = doc.lineAt(head).from
+    for (const start of lines) {
+      ranges.push(
+        Decoration.line({
+          class: start === current ? "puzzle-row current-row" : "puzzle-row",
+        }).range(start),
+      )
+    }
+    return Decoration.set(ranges, true)
+  }
   const active = slotAt(state.slots, head)
   return Decoration.set(
     state.slots.map((slot, index) => {
@@ -209,9 +246,7 @@ function decorate(state: Omit<SlotState, "decorations">, head: number) {
         state.flagged.has(slot.id) ? "cm-mark-slot--flagged" : "",
         // Two identical animations take turns so a jump onto the slot the
         // cursor is already styled for still replays the pulse.
-        index === active
-          ? `cm-mark-slot--active cm-mark-slot--pulse-${state.jumps % 2}`
-          : "",
+        index === active ? `cm-mark-slot--active cm-mark-slot--pulse-${state.jumps % 2}` : "",
       ]
         .filter(Boolean)
         .join(" ")
@@ -227,10 +262,9 @@ function decorate(state: Omit<SlotState, "decorations">, head: number) {
 }
 
 /** The problem's guides; present exactly while the editor is in fill mode. */
-const slotSource = Facet.define<
-  MarkdownBlankGuideSource,
-  MarkdownBlankGuideSource | null
->({ combine: (values) => values[0] ?? null })
+const slotSource = Facet.define<MarkdownBlankGuideSource, MarkdownBlankGuideSource | null>({
+  combine: (values) => values[0] ?? null,
+})
 
 function align(state: EditorState, doc: string): MarkSlot[] {
   const source = state.facet(slotSource)
@@ -238,80 +272,73 @@ function align(state: EditorState, doc: string): MarkSlot[] {
 }
 
 const slotField = StateField.define<SlotState>({
-    create(state) {
-      const base = {
-        slots: align(state, state.doc.toString()),
-        flagged: new Set<number>(),
-        stale: new Set<number>(),
-        jumps: 0,
+  create(state) {
+    const base = {
+      slots: align(state, state.doc.toString()),
+      flagged: new Set<number>(),
+      stale: new Set<number>(),
+      jumps: 0,
+    }
+    return { ...base, decorations: decorate(base, state.selection.main.head, state.doc) }
+  },
+  update(value, transaction) {
+    let { slots, flagged, stale, jumps } = value
+    if (transaction.docChanged) {
+      const text = transaction.state.doc.toString()
+      slots = align(transaction.state, text)
+      // A flag goes out only when the learner edits that slot and its
+      // marks are then all there. Typing elsewhere leaves it, so a slot
+      // flagged for a mistyped mark is not forgotten.
+      const before = transaction.startState.doc
+      const textBefore = new Map(
+        value.slots.map((slot) => [slot.id, before.sliceString(slot.from, slot.to)]),
+      )
+      const stillFlagged = slots.filter(
+        (slot) =>
+          flagged.has(slot.id) &&
+          (text.slice(slot.from, slot.to) === textBefore.get(slot.id) || !isFilled(text, slot)),
+      )
+      if (stillFlagged.length !== flagged.size) {
+        flagged = new Set(stillFlagged.map((slot) => slot.id))
       }
-      return { ...base, decorations: decorate(base, state.selection.main.head) }
-    },
-    update(value, transaction) {
-      let { slots, flagged, stale, jumps } = value
-      if (transaction.docChanged) {
-        const text = transaction.state.doc.toString()
-        slots = align(transaction.state, text)
-        // A flag goes out only when the learner edits that slot and its
-        // marks are then all there. Typing elsewhere leaves it, so a slot
-        // flagged for a mistyped mark is not forgotten.
-        const before = transaction.startState.doc
-        const textBefore = new Map(
-          value.slots.map((slot) => [
-            slot.id,
-            before.sliceString(slot.from, slot.to),
-          ]),
+      // Any edit to a stale slot, the clearing included, makes it the
+      // learner's own text again.
+      const stillStale = slots.filter(
+        (slot) => stale.has(slot.id) && text.slice(slot.from, slot.to) === textBefore.get(slot.id),
+      )
+      if (stillStale.length !== stale.size) {
+        stale = new Set(stillStale.map((slot) => slot.id))
+      }
+    }
+    for (const effect of transaction.effects) {
+      if (effect.is(flagFailedSlots)) {
+        flagged = failedSlotIds(transaction.state.doc, slots, effect.value)
+        stale = new Set(
+          slots
+            .filter((slot) => !slot.expected && flagged.has(slot.id) && slot.from < slot.to)
+            .map((slot) => slot.id),
         )
-        const stillFlagged = slots.filter(
-          (slot) =>
-            flagged.has(slot.id) &&
-            (text.slice(slot.from, slot.to) === textBefore.get(slot.id) ||
-              !isFilled(text, slot)),
-        )
-        if (stillFlagged.length !== flagged.size) {
-          flagged = new Set(stillFlagged.map((slot) => slot.id))
-        }
-        // Any edit to a stale slot, the clearing included, makes it the
-        // learner's own text again.
-        const stillStale = slots.filter(
-          (slot) =>
-            stale.has(slot.id) &&
-            text.slice(slot.from, slot.to) === textBefore.get(slot.id),
-        )
-        if (stillStale.length !== stale.size) {
-          stale = new Set(stillStale.map((slot) => slot.id))
-        }
+        jumps += 1
+      } else if (effect.is(jumpedToSlot)) {
+        jumps += 1
       }
-      for (const effect of transaction.effects) {
-        if (effect.is(flagFailedSlots)) {
-          flagged = failedSlotIds(transaction.state.doc, slots, effect.value)
-          stale = new Set(
-            slots
-              .filter((slot) => flagged.has(slot.id) && slot.from < slot.to)
-              .map((slot) => slot.id),
-          )
-          jumps += 1
-        } else if (effect.is(jumpedToSlot)) {
-          jumps += 1
-        }
-      }
-      if (
-        slots === value.slots &&
-        flagged === value.flagged &&
-        stale === value.stale &&
-        jumps === value.jumps &&
-        !transaction.selection
-      ) {
-        return value
-      }
-      const base = { slots, flagged, stale, jumps }
-      return {
-        ...base,
-        decorations: decorate(base, transaction.state.selection.main.head),
-      }
-    },
-    provide: (field) =>
-      EditorView.decorations.from(field, (value) => value.decorations),
+    }
+    if (
+      slots === value.slots &&
+      flagged === value.flagged &&
+      stale === value.stale &&
+      jumps === value.jumps &&
+      !transaction.selection
+    ) {
+      return value
+    }
+    const base = { slots, flagged, stale, jumps }
+    return {
+      ...base,
+      decorations: decorate(base, transaction.state.selection.main.head, transaction.state.doc),
+    }
+  },
+  provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
 })
 
 /** Where a selection that left the slots lands. */
@@ -345,10 +372,7 @@ function snapTarget(
   return slots[current - 1]?.to ?? slots[current]?.from ?? null
 }
 
-function lock(
-  source: MarkdownBlankGuideSource,
-  isExternal: (transaction: Transaction) => boolean,
-) {
+function lock(source: MarkdownBlankGuideSource, isExternal: (transaction: Transaction) => boolean) {
   return EditorState.transactionFilter.of((transaction) => {
     // The app replacing the draft (a mode switch) is not the learner typing.
     if (isExternal(transaction)) return transaction
@@ -362,21 +386,14 @@ function lock(
     if (!transaction.docChanged && !transaction.selection) return transaction
 
     const selection = transaction.newSelection.main
-    const inside = slots.some(
-      (slot) => selection.from >= slot.from && selection.to <= slot.to,
-    )
+    const inside = slots.some((slot) => selection.from >= slot.from && selection.to <= slot.to)
     // Selecting the whole draft stays possible so a finished answer can be
     // pasted over it; the paste still has to leave the prose untouched.
     const wholeDocument =
-      !selection.empty &&
-      selection.from === 0 &&
-      selection.to === transaction.newDoc.length
+      !selection.empty && selection.from === 0 && selection.to === transaction.newDoc.length
     if (inside || wholeDocument) return transaction
 
-    const before = transaction.changes.mapPos(
-      transaction.startState.selection.main.head,
-      1,
-    )
+    const before = transaction.changes.mapPos(transaction.startState.selection.main.head, 1)
     const target = snapTarget(
       slots,
       before,
@@ -399,7 +416,12 @@ export function markSlotsOf(view: EditorView): readonly MarkSlot[] {
  */
 function jumpTo(view: EditorView, slot: MarkSlot): void {
   const stale = view.state.field(slotField).stale.has(slot.id)
-  const position = stale ? slot.from : slot.to
+  const correcting = slot.expected && view.state.field(slotField).flagged.has(slot.id)
+  const position = correcting
+    ? slot.from + repair(slot.expected!, view.state.doc.sliceString(slot.from, slot.to)).offset
+    : stale
+      ? slot.from
+      : slot.to
   view.dispatch({
     ...(stale
       ? {
@@ -434,6 +456,24 @@ function moveBetweenSlots(direction: 1 | -1): Command {
     }
     if (next) jumpTo(view, next)
     return true
+  }
+}
+
+export function puzzleCursor(view: EditorView) {
+  const state = view.state.field(slotField, false)
+  if (!state) return null
+  const head = view.state.selection.main.head
+  const slot = state.slots[slotAt(state.slots, head)]
+  if (!slot?.expected) return null
+  const text = view.state.doc.sliceString(slot.from, slot.to)
+  const help = state.flagged.has(slot.id) ? repair(slot.expected, text) : undefined
+  return {
+    line: view.state.doc.lineAt(head).number,
+    index: slot.id,
+    position: Math.min(head - slot.from + 1, slot.expected.length),
+    count: slot.expected.length,
+    help,
+    resolved: state.flagged.size === 0 && state.jumps > 0,
   }
 }
 

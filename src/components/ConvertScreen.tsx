@@ -1,0 +1,162 @@
+import { useMemo, useState } from "react"
+import { convert } from "../app/convert"
+import { navigate } from "../app/routes"
+import { useText } from "../i18n/useText"
+import { CopyButton } from "./CopyButton"
+import { RenderedDocumentBody } from "./RenderedDocument"
+import { useRenderLabels } from "./useRenderLabels"
+
+function Converter({ table }: { table: boolean }) {
+  const { lang, t } = useText()
+  const labels = useRenderLabels()
+  const [input, set] = useState("")
+  const [undo, save] = useState("")
+  const [header, toggle] = useState(true)
+  const [output, show] = useState(false)
+  const result = useMemo(() => convert(input, table, header, t), [input, table, header, t])
+  const hint = t(table ? "convert.paste" : "convert.write")
+  function write(value: string) {
+    save("")
+    set(value)
+  }
+  return (
+    <>
+      <div className="switch actions">
+        <button
+          className="rd-link"
+          type="button"
+          aria-pressed={!output}
+          onClick={() => show(false)}
+        >
+          {t("convert.input")}
+        </button>
+        <button className="rd-link" type="button" aria-pressed={output} onClick={() => show(true)}>
+          {t("convert.output")}
+        </button>
+      </div>
+      <div className="pair convert" data-output={output}>
+        <section>
+          <h2>{t("convert.input")}</h2>
+          <textarea
+            value={input}
+            autoComplete="off"
+            spellCheck={false}
+            aria-label={hint}
+            placeholder={hint}
+            onChange={(e) => write(e.target.value)}
+          />
+          {table && (
+            <label>
+              <input type="checkbox" checked={header} onChange={() => toggle(!header)} />{" "}
+              {t("convert.header")}
+            </label>
+          )}
+          <div className="actions">
+            <button
+              type="button"
+              className="rd-btn rd-btn--ghost"
+              disabled={!!input}
+              onClick={() => write(t(table ? "convert.sampleTable" : "convert.sampleMD"))}
+            >
+              {t("convert.sample")}
+            </button>
+            <button
+              type="button"
+              className="rd-link"
+              disabled={!input && !undo}
+              onClick={() => {
+                if (undo) write(undo)
+                else {
+                  save(input)
+                  set("")
+                }
+              }}
+            >
+              {t(undo ? "convert.undo" : "convert.clear")}
+            </button>
+          </div>
+        </section>
+        <section>
+          <h2>{t("convert.output")}</h2>
+          {result.error ? (
+            <p role="alert">{result.error}</p>
+          ) : (
+            <>
+              {result.padded && <p role="status">{t("convert.padded")}</p>}
+              {table && <pre>{result.source}</pre>}
+              <div className="actions">
+                {table ? (
+                  <CopyButton value={result.source ?? ""} />
+                ) : (
+                  <>
+                    <CopyButton
+                      value={result.plain ?? ""}
+                      html={result.html}
+                      label="convert.rich"
+                    />
+                    <CopyButton value={result.plain ?? ""} label="convert.plain" />
+                  </>
+                )}
+              </div>
+              <h3>{t("act.preview")}</h3>
+              {table ? (
+                <div className="rd-doc">
+                  <RenderedDocumentBody source={result.source ?? ""} labels={labels} />
+                </div>
+              ) : (
+                <div
+                  className="formatted"
+                  dangerouslySetInnerHTML={{ __html: result.html ?? "" }}
+                />
+              )}
+            </>
+          )}
+          <button
+            type="button"
+            className="rd-link"
+            onClick={() =>
+              navigate(table ? { name: "practice", mark: "table" } : { name: "guide", lang })
+            }
+          >
+            {t(table ? "convert.practice" : "nav.guide")} →
+          </button>
+        </section>
+      </div>
+    </>
+  )
+}
+
+export function ConvertScreen() {
+  const { t } = useText()
+  const [table, choose] = useState(true)
+  return (
+    <main className="page">
+      <h1>{t("nav.convert")}</h1>
+      <p>{t("convert.here")}</p>
+      <div className="actions">
+        <button
+          type="button"
+          className="rd-btn rd-btn--ghost"
+          aria-pressed={table}
+          onClick={() => choose(true)}
+        >
+          {t("convert.table")}
+        </button>
+        <button
+          type="button"
+          className="rd-btn rd-btn--ghost"
+          aria-pressed={!table}
+          onClick={() => choose(false)}
+        >
+          {t("convert.md")}
+        </button>
+      </div>
+      <div hidden={!table}>
+        <Converter table />
+      </div>
+      <div hidden={table}>
+        <Converter table={false} />
+      </div>
+    </main>
+  )
+}

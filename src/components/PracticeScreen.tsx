@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react"
+import type { MouseEvent, ReactNode } from "react"
 import type { PracticeItem } from "../app/practiceItem"
 import type { SheetResult } from "../app/practiceSheet"
 import { navigate, routeHref } from "../app/routes"
@@ -39,6 +39,7 @@ function RunBars({ position }: { position: { current: number; total: number } })
 }
 
 export function PracticeScreen({
+  reward,
   view,
   progress,
   blankPage,
@@ -47,6 +48,7 @@ export function PracticeScreen({
   onNext,
   onAnother,
 }: {
+  reward?: ReactNode
   view: PracticeView
   progress: LangProgress
   blankPage: boolean
@@ -73,7 +75,11 @@ export function PracticeScreen({
       data-testid="practice"
     >
       <nav className="rd-topline">
-        <a className="rd-link rd-topline__home" href={routeHref({ name: "home" }, base)} onClick={goHome}>
+        <a
+          className="rd-link rd-topline__home"
+          href={routeHref({ name: "home" }, base)}
+          onClick={goHome}
+        >
           <svg aria-hidden="true" fill="none" height="14" viewBox="0 0 14 14" width="14">
             <path
               d="M8.5 3 4.5 7l4 4"
@@ -97,6 +103,7 @@ export function PracticeScreen({
       </nav>
       {view.status === "ready" ? (
         <PracticeSheetView
+          reward={reward}
           blankPage={blankPage}
           focusOnOpen={view.focusEditor}
           item={view.item}

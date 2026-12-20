@@ -5,7 +5,11 @@ import type { SheetResult } from "./app/practiceSheet"
 import { navigate, type Route, useRoute } from "./app/routes"
 import { pickForMark, pickTodayFive } from "./app/selection"
 import { type BankState, useBank } from "./app/useBank"
-import { AppHeader } from "./components/AppHeader"
+import { ButterflyIcon, CollectionScreen } from "./components/CollectionScreen"
+import { GuideScreen } from "./components/GuideScreen"
+import { TestScreen } from "./components/TestScreen"
+import { ConvertScreen } from "./components/ConvertScreen"
+import { AppHeader, type Panel } from "./components/AppHeader"
 import { ConsentBanner } from "./components/ConsentBanner"
 import { DoneScreen } from "./components/DoneScreen"
 import { SettingsMenu, SoundToggle } from "./components/HeaderTools"
@@ -27,6 +31,7 @@ import { playFeedbackSound } from "./sound/feedbackSound"
 import { reportUsage } from "./usage/reportUsage"
 import "./styles/tokens.css"
 import "./styles/app.css"
+import "./styles/workbook.css"
 
 /** Today's five in progress. `index === items.length` means finished. */
 type Run = {
@@ -91,14 +96,21 @@ function practiceView(
   }
 }
 
-function Shell() {
-  const { lang } = useText()
-  const route = useRoute()
-  const bank = useBank(lang)
+function Shell({ route }: { route: Route }) {
+  const { lang, t } = useText()
+  const bank = useBank(lang, ["practice", "home", "test"].includes(route.name))
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const opening = useRef<string | undefined>(undefined)
+  const credited = useRef("")
+  const [reward, setReward] = useState<{ sheet: string; from: number }>()
+  useEffect(() => setPanel(null), [route])
+  useEffect(() => {
+    if (panel) dialog.current?.showModal()
+  }, [panel])
   const [storage] = useState(resolveLearningStorage)
-  const [learning, setLearning] = useState<StoredLearning>(() =>
-    loadLearning(storage),
-  )
+  const [learning, setLearning] = useState<StoredLearning>(() => loadLearning(storage))
+  const [temporary, setTemporary] = useState(!!storage.temporary)
   const progress = learning
   const blankPage = learning.blankPage === true
   const [consentOpen, setConsentOpen] = useState(() => readConsent() === null)
@@ -110,16 +122,14 @@ function Shell() {
   const sequence = useRef(0)
   const progressRef = useRef(progress)
   progressRef.current = progress
-  const skipSave = useRef(true)
+  const lastStored = useRef(learning)
 
   // Progress lives in this browser only (plan §4.5). The first render is the
   // stored value itself, so it is not written back.
   useEffect(() => {
-    if (skipSave.current) {
-      skipSave.current = false
-      return
-    }
-    saveLearning(storage, learning)
+    if (lastStored.current === learning) return
+    lastStored.current = learning
+    setTemporary(!saveLearning(storage, learning))
   }, [learning, storage])
 
   // Another tab of this app saved progress: take it over instead of
@@ -127,8 +137,9 @@ function Shell() {
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== LEARNING_STORAGE_KEY && event.key !== null) return
-      skipSave.current = true
-      setLearning(loadLearning(storage))
+      lastStored.current = loadLearning(storage)
+      setReward(undefined)
+      setLearning(lastStored.current)
     }
     window.addEventListener("storage", onStorage)
     return () => window.removeEventListener("storage", onStorage)
@@ -140,8 +151,10 @@ function Shell() {
 
   const clearProgress = useCallback(() => {
     clearLearning(storage)
-    skipSave.current = true
-    setLearning(emptyProgress())
+    setReward(undefined)
+    credited.current = ""
+    lastStored.current = emptyProgress()
+    setLearning(lastStored.current)
   }, [storage])
 
   // Opens what the practice address asks for once the bank is ready: a new
@@ -162,9 +175,7 @@ function Shell() {
         navigate({ name: "practice", mark }, { replace: true })
         return
       }
-      const item =
-        linked ??
-        (mark ? pickForMark(bank.items, mark, langProgress) : null)
+      const item = linked ?? (mark ? pickForMark(bank.items, mark, langProgress) : null)
       sequence.current += 1
       setSingle({ key, seq: sequence.current, item })
       return
@@ -172,6 +183,8 @@ function Shell() {
     if (run && run.lang === lang && run.index < run.items.length) return
     sequence.current += 1
     const items = pickTodayFive(bank.items, langProgress)
+    if (items[0] && opening.current) items[0] = { ...items[0], openingKey: opening.current }
+    opening.current = undefined
     setRun({
       id: sequence.current,
       lang,
@@ -187,18 +200,28 @@ function Shell() {
   const currentItem = view.status === "ready" ? view.item : null
   const inRun = route.name === "practice" && !route.doc && !route.mark
 
+  const sheet = view.status === "ready" ? view.sheetKey : ""
+  const earned =
+    sheet && reward?.sheet === sheet ? learning.collection?.ids.slice(reward.from) : null
   const recordResult = useCallback(
     (result: SheetResult) => {
       if (!currentItem) return
       playFeedbackSound(result.passed ? "matched" : "retry")
-      setLearning((current) =>
-        recordCheck(current, lang, {
-          problemId: result.problemId,
-          marks: currentItem.marks,
-          passed: result.passed,
-          at: Date.now(),
-        }),
-      )
+      if (credited.current !== sheet) {
+        if (result.passed) {
+          credited.current = sheet
+          setReward({ sheet, from: progressRef.current.collection?.ids.length ?? 0 })
+        }
+        const at = Date.now()
+        setLearning((current) =>
+          recordCheck(current, lang, {
+            problemId: result.problemId,
+            marks: currentItem.marks,
+            passed: result.passed,
+            at,
+          }),
+        )
+      }
       if (inRun) {
         setRun((current) => {
           if (!current) return current
@@ -208,7 +231,7 @@ function Shell() {
         })
       }
     },
-    [currentItem, inRun, lang],
+    [currentItem, inRun, lang, sheet],
   )
 
   const pickAnotherSingle = useCallback(() => {
@@ -216,29 +239,30 @@ function Shell() {
       return
     }
     const mark = currentItem.marks[0]
-    const item = pickForMark(bank.items, mark, progressRef.current[lang], [
-      currentItem.problem.id,
-    ])
+    const item = pickForMark(bank.items, mark, progressRef.current[lang], [currentItem.problem.id])
     const nextRoute = { name: "practice" as const, mark }
     if (route.doc) navigate(nextRoute, { replace: true })
     sequence.current += 1
     setSingle({ key: singleKey(lang, nextRoute), seq: sequence.current, item })
   }, [bank, currentItem, lang, route])
 
-  const next = useCallback((fromKeyboard: boolean) => {
-    setFocusEditor(fromKeyboard)
-    if (!inRun) {
-      pickAnotherSingle()
-      return
-    }
-    if (!run) return
-    const nextIndex = run.index + 1
-    setRun({ ...run, index: nextIndex })
-    if (nextIndex >= run.items.length) {
-      reportUsage("run_complete")
-      navigate({ name: "done" })
-    }
-  }, [inRun, pickAnotherSingle, run])
+  const next = useCallback(
+    (fromKeyboard: boolean) => {
+      setFocusEditor(fromKeyboard)
+      if (!inRun) {
+        pickAnotherSingle()
+        return
+      }
+      if (!run) return
+      const nextIndex = run.index + 1
+      setRun({ ...run, index: nextIndex })
+      if (nextIndex >= run.items.length) {
+        reportUsage("run_complete")
+        navigate({ name: "done" })
+      }
+    },
+    [inRun, pickAnotherSingle, run],
+  )
 
   const another = useCallback(() => {
     setFocusEditor(false)
@@ -249,15 +273,8 @@ function Shell() {
     if (!run || bank.status !== "ready" || !currentItem) return
     const inRunIds = run.items.map((item) => item.problem.id)
     const replacement = currentItem.mixed
-      ? (bank.items.find(
-          (item) => item.mixed && !inRunIds.includes(item.problem.id),
-        ) ?? null)
-      : pickForMark(
-          bank.items,
-          currentItem.marks[0],
-          progressRef.current[lang],
-          inRunIds,
-        )
+      ? (bank.items.find((item) => item.mixed && !inRunIds.includes(item.problem.id)) ?? null)
+      : pickForMark(bank.items, currentItem.marks[0], progressRef.current[lang], inRunIds)
     if (!replacement) return
     const items = [...run.items]
     items[run.index] = replacement
@@ -265,7 +282,8 @@ function Shell() {
     setRun({ ...run, id: sequence.current, items })
   }, [bank, currentItem, inRun, lang, run])
 
-  const startRun = useCallback(() => {
+  const startRun = useCallback((key?: string) => {
+    opening.current = key
     setRun(null)
     navigate({ name: "practice" })
   }, [])
@@ -279,6 +297,8 @@ function Shell() {
   return (
     <div className="rd">
       <AppHeader
+        route={route}
+        onPanel={setPanel}
         tools={
           <>
             <SoundToggle />
@@ -286,7 +306,43 @@ function Shell() {
           </>
         }
       />
-      {route.name === "home" ? (
+      {temporary && (
+        <p role="alert" className="notice">
+          {t("book.temporary")}
+        </p>
+      )}
+      {learning.collection?.ids.length && !learning.collection.docs.length ? (
+        <p className="notice">{t("book.legacy")}</p>
+      ) : null}
+      {panel && (
+        <dialog aria-label={t(`nav.${panel}`)} ref={dialog} onClose={() => setPanel(null)}>
+          <button
+            className="rd-btn rd-btn--ghost dismiss"
+            type="button"
+            onClick={() => dialog.current?.close()}
+          >
+            {t("close")}
+          </button>
+          {panel === "guide" ? (
+            <GuideScreen embedded />
+          ) : (
+            <CollectionScreen collection={learning.collection} />
+          )}
+        </dialog>
+      )}
+      {route.name === "collection" ? (
+        <main>
+          <CollectionScreen collection={learning.collection} />
+        </main>
+      ) : route.name === "guide" ? (
+        <main>
+          <GuideScreen mark={route.mark} />
+        </main>
+      ) : route.name === "test" ? (
+        <TestScreen key={lang} bank={bank} />
+      ) : route.name === "convert" ? (
+        <ConvertScreen />
+      ) : route.name === "home" ? (
         <HomeScreen
           bank={bank}
           onOpenCookies={() => setConsentOpen(true)}
@@ -296,6 +352,18 @@ function Shell() {
         />
       ) : route.name === "practice" ? (
         <PracticeScreen
+          reward={
+            earned?.length ? (
+              <button className="reward" type="button" onClick={() => setPanel("collection")}>
+                {earned.map((id) => (
+                  <ButterflyIcon key={id} id={id} />
+                ))}
+                <span role="status">
+                  {t("book.won")} · {earned.map((id) => t(`book.${id}`)).join(", ")}
+                </span>
+              </button>
+            ) : null
+          }
           blankPage={blankPage}
           onAnother={another}
           onBlankPageChange={setBlankPage}
@@ -306,7 +374,7 @@ function Shell() {
         />
       ) : (
         <DoneScreen
-          onAgain={startRun}
+          onAgain={() => startRun()}
           onHome={() => navigate({ name: "home" })}
           progress={progress[lang]}
           summary={
@@ -322,9 +390,15 @@ function Shell() {
 }
 
 export function App() {
+  const route = useRoute()
+  const first = useRef(route).current
   return (
-    <LanguageProvider>
-      <Shell />
+    <LanguageProvider
+      initialLang={first.name === "guide" ? first.lang : undefined}
+      guide={route.name === "guide" ? route.mark : undefined}
+      routeLang={route.name === "guide" ? route.lang : undefined}
+    >
+      <Shell route={route} />
     </LanguageProvider>
   )
 }

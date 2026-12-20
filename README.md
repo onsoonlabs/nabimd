@@ -4,7 +4,15 @@
 
 **Live:** [onsoonlabs.com/nabimd/](https://onsoonlabs.com/nabimd/) · Korean first, English too · no login
 
-![A passed table document: the goal on the left, the learner's render and Markdown on the right, and a green verdict bar](docs/design/2026-11-redesign/readme/practice-pass-ko-1280.png)
+On phones, one line of the goal and the symbol keypad stay together. Open
+the full document for context. Each tile holds a single character, including
+a space. After a miss the keypad highlights the next edit without clearing
+correct marks. Use Tab and Shift+Tab to move between groups.
+
+- **One-minute test** (`/test`) has five short puzzles and optional score sharing.
+- **Guide** (`/guide`, `/en/guide`) provides examples and practice links for all twelve marks.
+- **Converter** (`/convert`) turns spreadsheet cells into Markdown tables and Markdown into formatted or plain text in memory.
+- **Collection** (`/collection`) keeps five butterfly rewards, practice days and up to 100 distinct passed documents in this browser. Clearing progress removes them too.
 
 ## What it is
 

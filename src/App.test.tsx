@@ -45,7 +45,7 @@ describe("home", () => {
   it("shows the twelve marks and the start button on a first visit", async () => {
     await renderReady("/")
     expect(
-      screen.getByRole("heading", { level: 1, name: "실제 문서를 마크다운으로 직접 써 보는 연습이다." }),
+      screen.getByRole("heading", { level: 1, name: "마크다운, 한 칸씩 맞추기" }),
     ).toBeInTheDocument()
     const map = screen.getByTestId("mark-map")
     expect(within(map).getAllByRole("button")).toHaveLength(12)
@@ -66,7 +66,7 @@ describe("home", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-        "Practice by writing real documents in Markdown.",
+        "Markdown, one tile at a time",
       )
     })
     expect(document.documentElement.lang).toBe("en")
@@ -103,9 +103,9 @@ describe("practice", () => {
       `${grocery.prompt} 이번 기호: 목록`,
     )
     // The teaching line shows while the mark is untried, and a first
-    // document also says what the grey boxes are for.
+    // document also says how to enter marks.
     expect(screen.getByTestId("teaching")).toBeInTheDocument()
-    expect(screen.getByTestId("slot-help")).toHaveTextContent("회색 칸")
+    expect(screen.getByTestId("slot-help")).toHaveTextContent("아래 버튼이나 키보드")
 
     // Only this document's mark is left blank: the title's # is already
     // written, so the first miss is about the list, not the title.
@@ -219,7 +219,7 @@ describe("progress and consent", () => {
     const first = await (async () => {
       goTo(`/practice?doc=${grocery.id}`)
       const view = render(<App />)
-      await waitFor(() => screen.getByTestId("rd-editor"))
+      await waitFor(editorView)
       return view
     })()
     replaceDraft(grocery.target)

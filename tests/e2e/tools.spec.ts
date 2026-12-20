@@ -1,0 +1,140 @@
+import AxeBuilder from "@axe-core/playwright"
+import { test, expect } from "@playwright/test"
+import { passCurrent, readDraft, useLanguage } from "./support/practice"
+
+test.beforeEach(async ({ page }) => {
+  await useLanguage(page, "ko")
+  await page.addInitScript(() =>
+    localStorage.setItem("nabimd.consent.v1", JSON.stringify({ v: 1, analytics: false })),
+  )
+})
+
+test("test results stay local, retries rotate, and the deadline beats a late submission", async ({
+  page,
+}) => {
+  await page.clock.install()
+  await page.goto("./test")
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  await button("테스트 시작").click()
+  const id = await page.locator(".quiz").getAttribute("data-question")
+  for (const keys of ["# ", "**", "- ", "`", "> "]) {
+    for (const k of keys) await button(k === " " ? "공백" : k).click()
+    await button("제출").click()
+  }
+  await expect(page.locator("h1")).toHaveText("5개 중 5개 맞힘")
+  await page.locator("summary").click()
+  await expect(page.locator("pre")).toHaveText(
+    "Nabi Markdown · 5개 중 5개 맞힘\nhttps://onsoonlabs.com/nabimd/test",
+  )
+  await button("재도전").click()
+  expect(await page.locator(".quiz").getAttribute("data-question")).not.toBe(id)
+  for (let i = 0; i < 4; i++) await button("모르겠음").click()
+  await page.clock.fastForward(60000)
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await expect(page.locator("h1")).toHaveText("5개 중 0개 맞힘")
+  await expect(page.getByText("시간 안에 못 푼 기호", { exact: false })).toHaveCount(1)
+  expect(await page.evaluate(() => localStorage.getItem("nabimd.learning.v1"))).toBeNull()
+  await button("틀린 기호 연습").click()
+  await expect(page).toHaveURL(/practice\?mark=heading$/)
+})
+
+test("home starts with the tapped mark and dialogs preserve the cursor and draft", async ({
+  page,
+}) => {
+  await page.goto("./")
+  await page.locator(".demo").getByText("#", { exact: true }).click()
+  await expect.poll(() => readDraft(page)).toMatch(/^#모아 메모/)
+  for (const text of ["기호 사전", "나비 도감"]) {
+    await page.locator(".main-nav").getByText(text).click()
+    await expect(page.locator("dialog")).toBeVisible()
+    if (text === "기호 사전") {
+      await page.getByRole("searchbox").fill("헤딩")
+      await page.locator(".guide-list a").click()
+      await expect(page.locator("dialog pre")).toHaveText("## 설치")
+    }
+    await page.keyboard.press("Escape")
+    await expect(page.locator("dialog")).toBeHidden()
+  }
+  await page.locator(".rd-keys").getByText("공백", { exact: true }).click()
+  expect(await readDraft(page)).toMatch(/^# 모아 메모/)
+})
+
+test("converter input and guide searches never appear in requests, storage or errors", async ({
+  page,
+}) => {
+  const secret = "nabi-test-unique-abc-9381"
+  const events: string[] = []
+  page.on("request", (request) => events.push(request.url() + " " + request.postData()))
+  page.on("pageerror", (err) => events.push(err.message))
+  await page.goto("./convert")
+  await page.getByText("마크다운 → 글", { exact: true }).click()
+  await page
+    .locator("textarea:visible")
+    .fill(
+      "**" + secret + "** ![alt](https://example.org/" + secret + ")\n\n<img src=/" + secret + ">",
+    )
+  await expect(page.locator(".formatted strong")).toHaveText(secret)
+  await expect(page.locator(".formatted img")).toHaveCount(0)
+  await page.getByRole("button", { name: "지우기", exact: true }).click()
+  await page.getByRole("button", { name: "되돌리기" }).click()
+  await expect(page.locator(".formatted strong")).toHaveText(secret)
+  await page.locator(".main-nav").getByText("기호 사전").click()
+  await page.getByRole("searchbox").fill(secret)
+  await page.getByRole("searchbox").fill("볼드")
+  await page.locator(".guide-list a").click()
+  await expect(page).toHaveURL(/guide\/bold\/?$/)
+  const storage = await page.evaluate(() =>
+    JSON.stringify([localStorage, sessionStorage, location.href]),
+  )
+  expect([storage, ...events].join(" ")).not.toContain(secret)
+})
+
+test("cross-tab reset clears the collection, even when returning to a passed sheet", async ({
+  page,
+  context,
+}) => {
+  await page.goto("./practice?doc=ko-heading-moa-memo-readme")
+  await passCurrent(page)
+  await page.locator(".reward").click()
+  await expect(page.locator(".album h1")).toContainText("1 / 5")
+  const other = await context.newPage()
+  await other.goto("./collection")
+  await expect(other.locator(".album h1")).toContainText("1 / 5")
+  for (const key of ["settings", "clear-progress", "clear-progress-confirm"])
+    await other.getByTestId(key).click()
+  await expect(page.locator(".album h1")).toContainText("0 / 5")
+  await page.keyboard.press("Escape")
+  await page.getByTestId("blank-page-toggle").click()
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("nabimd.learning.v1")))
+    .not.toContain("sprout")
+  await other.close()
+})
+
+test("storage failure shows a warning and allows collecting in memory", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "nabimd.learning.v1") throw new DOMException("quota", "QuotaExceededError")
+      return original.call(this, key, value)
+    }
+  })
+  await page.goto("./practice?doc=ko-heading-moa-memo-readme")
+  await passCurrent(page)
+  await expect(page.locator(".notice")).toContainText("저장할 수 없어")
+  await page.locator(".reward").click()
+  await expect(page.locator(".album h1")).toContainText("1 / 5")
+})
+
+test("no critical accessibility issues across the new screens", async ({ page }) => {
+  test.setTimeout(60000)
+  for (const path of ["", "test", "guide/link", "convert", "collection", "en/guide/task-list"]) {
+    await page.goto("./" + path)
+    await page.locator("main h1").waitFor()
+    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()
+    expect(
+      result.violations.filter((v) => v.impact === "critical").map((v) => v.id),
+      path,
+    ).toEqual([])
+  }
+})

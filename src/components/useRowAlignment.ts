@@ -11,7 +11,7 @@ import {
 } from "../editor/reviewRows"
 
 /** The two sides stand next to each other only on a wide screen. */
-const SIDE_BY_SIDE = "(min-width: 768px)"
+const SIDE_BY_SIDE = "(min-width: 1024px)"
 /** A gap smaller than this is left alone; it is rounding, not layout. */
 const SLACK = 0.25
 /** Space that changed by less than this is not written again. */
@@ -110,7 +110,7 @@ function alignRows(view: EditorView, target: HTMLElement): boolean {
   const anchors = anchorsOf(target)
   const oldSpacers = rowSpacers(view.state)
 
-  if (!sideBySide()) {
+  if (!sideBySide() || view.dom.classList.contains("cm-mark-slot-mode")) {
     let moved = false
     for (const anchor of anchors) {
       if (currentExtra(anchor) > 0) {
@@ -137,7 +137,15 @@ function alignRows(view: EditorView, target: HTMLElement): boolean {
       if (spacerLine > line) break
       above += height
     }
-    return documentTop + lineTextBlock(view, line).top - above
+    // A spacer change makes CodeMirror estimate wrapped lines again. Using
+    // that estimate to set the next spacer can move a whole row back and
+    // forth every frame. Measure mounted lines, keeping estimates offscreen.
+    const pos = view.state.doc.line(line).from
+    const { node } = view.domAtPos(pos)
+    const element = node instanceof Element ? node : node.parentElement
+    const row = element?.closest(".cm-line")
+    const top = row?.getBoundingClientRect().top ?? documentTop + lineTextBlock(view, line).top
+    return top - above
   }
 
   let goalAdded = 0
@@ -194,7 +202,7 @@ function placeBand(
   sheet: HTMLElement,
   band: HTMLElement,
 ) {
-  const lines = sideBySide() ? flaggedLineNumbers(view.state) : []
+  const lines = sideBySide() && !view.dom.classList.contains("cm-mark-slot-mode") ? flaggedLineNumbers(view.state) : []
   if (lines.length === 0) {
     band.hidden = true
     return
@@ -228,15 +236,16 @@ function placeBand(
  * the editor; `setMarks` writes the last check's marks into the gutter.
  */
 export function useRowAlignment({
+  viewRef,
   sheetRef,
   targetRef,
   bandRef,
 }: {
+  viewRef: RefObject<EditorView | null>
   sheetRef: RefObject<HTMLElement | null>
   targetRef: RefObject<HTMLElement | null>
   bandRef: RefObject<HTMLElement | null>
 }) {
-  const viewRef = useRef<EditorView | null>(null)
   const frameRef = useRef(0)
   const runsRef = useRef(0)
   const pendingMarksRef = useRef<ReadonlyMap<number, RowMark> | null>(null)

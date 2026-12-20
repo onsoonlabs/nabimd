@@ -1,8 +1,6 @@
 /* ============================================================
-   Nabi Markdown 화면 스타일 — 토큰(src/styles/tokens.css)만 쓴다.
-   연습 화면의 배치는 Jiwon이 고른 시안 1(나란히 검토판, 2026-12-08)이다.
-   목표와 원문이 종이 한 장에서 줄 번호를 같이 쓰고, 줄마다 높이를 맞춘다.
-   근거와 캡처: docs/design/2026-11-redesign/variants/README.md
+   공통 문서·편집기·설정과 보조 화면의 기본 스타일.
+   연습장 화면과 레이아웃은 workbook.css에서 정한다.
    ============================================================ */
 
 html {
@@ -98,14 +96,14 @@ pre {
 
 /* 알약은 언어 토글 하나뿐이다. */
 .rd-lang {
-  min-height: 0;
+  min-height: 36px;
   padding: var(--s1) var(--s2);
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
   background: var(--card);
   color: var(--ink-soft);
   font: inherit;
-  font-size: var(--t-xs);
+  font-size: var(--t-sm);
   font-weight: var(--w-label);
   line-height: var(--lh-tight);
   cursor: pointer;
@@ -135,6 +133,7 @@ pre {
   font-size: var(--t-lg);
   font-weight: var(--w-label);
   line-height: var(--lh-title);
+  word-break: keep-all;
 }
 
 .rd-instruction strong {
@@ -144,8 +143,14 @@ pre {
 .rd-teaching {
   margin: 0;
   color: var(--ink-soft);
-  font-size: var(--t-sm);
+  font-size: var(--t-base);
   line-height: var(--lh-title);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.rd-teaching + .rd-teaching {
+  margin-top: 4px;
 }
 
 /* ===== 칸 — 목표 · 에디터 · 내가 쓴 것 · 미리보기 ===== */
@@ -175,7 +180,8 @@ pre {
   --doc-h1: 1.875rem; /* 30px */
   --doc-h2: 1.5rem; /* 24px */
   --doc-code: 1.125rem; /* 18px */
-  --editor-text: 1.1875rem; /* 19px, 고정폭이라 본문보다 한 단계 작게 */
+  --editor-text: 1.375rem;
+  --mark-text: 1.75rem;
 }
 
 .rd-doc {
@@ -185,6 +191,7 @@ pre {
 
 /* 렌더된 문서 — 목표와 "내가 쓴 것"이 같은 글꼴·크기로 보인다. */
 .rd-doc .rendered-document__body {
+  overflow-wrap: anywhere;
   min-height: 0;
   padding: 0;
   overflow: visible;
@@ -254,6 +261,25 @@ pre {
 .rd-doc .rendered-document__body pre {
   font-family: var(--font-code);
   font-size: var(--doc-code, var(--t-sm));
+}
+
+.rd-doc pre {
+  white-space: pre-wrap;
+}
+
+.rd-doc table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.rd-doc :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 4px var(--s1);
+  text-align: left;
+}
+
+.rd-doc th {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
 .rd-doc .rendered-document__body .rendered-document__link {
@@ -346,31 +372,34 @@ pre {
     left bottom / 100% 2px no-repeat;
 }
 
-/* 채우기 모드: 본문은 고정이고 기호 자리만 입력칸이다. 빈 칸은 몇 글자가
-   들어갈지 알려주지 않는다(그건 힌트 2단계의 빈 칸이 맡는다). */
+/* 고정된 본문과 입력 가능한 기호의 기본 표시. */
 .rd-editor .cm-mark-slot-mode .cm-line {
   color: var(--ink-soft);
 }
 
 .rd-editor .cm-mark-slot {
-  border-bottom: 2px solid var(--line-strong, var(--ink-soft));
+  border-bottom: 2px solid var(--ink-soft);
   border-radius: 0.2em 0.2em 0 0;
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
+  font-size: var(--mark-text);
+  font-weight: var(--w-title);
+  line-height: 1;
+  padding-inline: 0.1em;
 }
 
 .rd-editor .cm-mark-slot--empty {
   display: inline-block;
-  width: 0.9em;
-  height: 1.15em;
-  margin: 0 0.08em;
-  vertical-align: text-bottom;
+  width: 2em;
+  height: 1.12em;
+  margin-right: 0.15em;
+  vertical-align: middle;
   cursor: text;
 }
 
 .rd-editor .cm-mark-slot--active {
-  border-bottom-color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  border-bottom: 3px solid var(--acc-clay);
+  background: color-mix(in srgb, var(--acc-clay) 14%, transparent);
 }
 
 .rd-editor .cm-mark-slot--flagged {
@@ -604,7 +633,7 @@ pre {
 
 .rd-review {
   --review-gutter: 64px;
-  --review-faint: color-mix(in srgb, var(--ink-soft) 62%, var(--card));
+  --review-faint: var(--ink-soft);
   --review-band: color-mix(in srgb, var(--acc-clay) 7%, var(--card));
   --review-band-edge: color-mix(in srgb, var(--acc-clay) 18%, var(--card));
   position: relative;
@@ -613,7 +642,7 @@ pre {
   grid-template-columns: minmax(0, 1fr) var(--review-gutter) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 360px;
-  overflow: hidden;
+  overflow: clip;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--card);
@@ -660,27 +689,28 @@ pre {
 }
 
 .rd-review__head--editor {
-  padding-left: 32px;
+  padding-left: 24px;
+  gap: var(--s1);
 }
 
 .rd-review__label {
   margin: 0;
   color: var(--ink);
-  font-size: var(--t-sm);
+  font-size: var(--t-base);
   font-weight: var(--w-title);
   line-height: var(--lh-tight);
 }
 
 .rd-review__note {
   color: var(--review-faint);
-  font-size: var(--t-xs);
+  font-size: var(--t-sm);
   line-height: var(--lh-tight);
 }
 
 .rd-review__head--editor .rd-editor__options {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   margin-left: auto;
 }
 
@@ -720,7 +750,7 @@ pre {
 }
 
 .rd-review__editor .markdown-source-editor__mount .cm-content {
-  padding: 18px 24px 24px 32px;
+  padding: 18px 24px 24px;
 }
 
 /* 줄 번호 거터 — 가운데 기둥 폭 그대로, 배경 없이. */
@@ -818,7 +848,7 @@ pre {
 
 .rd-review__foot--editor {
   grid-column: 3;
-  padding-left: 32px;
+  padding-left: 24px;
 }
 
 .rd-review__count {
@@ -846,7 +876,7 @@ pre {
   .rd-review {
     --doc-h1: 2.5rem; /* 40px */
     --doc-h2: 1.75rem; /* 28px */
-    --review-leading: 1.9;
+    --review-leading: 1.8;
   }
 
   .rd-review__editor .markdown-source-editor__mount .cm-editor,
@@ -880,7 +910,11 @@ pre {
   }
 }
 
-@media (max-width: 1199px) {
+.rd-review__note--wide:lang(en) {
+  display: none;
+}
+
+@media (max-width: 1239px) {
   .rd-review__note--wide {
     display: none;
   }
@@ -900,11 +934,11 @@ pre {
 .rd-mode__part {
   display: inline-flex;
   align-items: center;
-  min-height: 26px;
-  padding: 0 10px;
+  min-height: 30px;
+  padding: 0 7px;
   border-radius: 5px;
   color: var(--ink-soft);
-  font-size: var(--t-xs);
+  font-size: var(--t-sm);
   font-weight: var(--w-label);
   white-space: nowrap;
   transition:
@@ -928,7 +962,7 @@ pre {
   background: none;
   color: var(--ink-soft);
   font: inherit;
-  font-size: var(--t-xs);
+  font-size: var(--t-sm);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -976,7 +1010,7 @@ pre {
   flex: none;
   min-height: 36px;
   color: var(--ink-soft);
-  font-size: var(--t-xs);
+  font-size: var(--t-sm);
 }
 
 .rd-btn--quiet:hover {
@@ -984,13 +1018,113 @@ pre {
 }
 
 /* 판정 바 — 종이 아래 전체 폭. 왼쪽 판정, 오른쪽 단추. */
+.rd-practice .rd-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+}
+
+.rd-practice .rd-bar:not(.rd-bar--pass) {
+  background: var(--bg);
+}
+
 .rd-practice .rd-bar__inner {
-  justify-content: flex-start;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: var(--s1);
 }
 
 .rd-practice .rd-bar__status {
-  flex: 1 1 auto;
   text-align: left;
+  font-size: var(--t-base);
+  overflow-wrap: anywhere;
+}
+
+.rd-bar:has(.rd-keys) .rd-bar__status {
+  flex-basis: 100%;
+}
+
+.rd-bar__status:empty {
+  display: none;
+}
+
+.rd-keys {
+  display: flex;
+  gap: var(--s1);
+  flex: 1;
+}
+
+.rd-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  flex: 1 0 auto;
+  max-width: 64px;
+  min-height: 48px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--line) 48%, var(--card));
+  color: var(--ink);
+  font: var(--w-title) 1.625rem/1 var(--font-code);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.rd-key--text {
+  max-width: 140px;
+  font-family: var(--font);
+  font-size: var(--t-base);
+  padding: 0 var(--s2);
+  white-space: nowrap;
+}
+
+.rd-key:hover,
+.rd-key:focus-visible {
+  border-color: var(--ink-soft);
+}
+
+.rd-key:active {
+  background: color-mix(in srgb, var(--acc-clay) 22%, var(--card));
+}
+
+@container (max-width: 1100px) {
+  .rd-keys {
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  .rd-key {
+    max-width: none;
+  }
+}
+
+@container (max-width: 740px) {
+  .rd-keys {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .rd-key {
+    min-width: 0;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  .rd-key--text {
+    font-size: var(--t-sm);
+  }
+
+  .rd-key--text:last-child {
+    grid-column: span 2;
+  }
+
+  .rd-key--text:nth-last-child(2) {
+    grid-column: span 3;
+  }
 }
 
 .rd-practice .rd-bar__left {
@@ -1022,7 +1156,9 @@ pre {
   padding: 0 0.25em;
   border-radius: 4px;
   background: color-mix(in srgb, var(--ink) 7%, transparent);
-  font-size: 0.95em;
+  color: var(--ink);
+  font-size: 1.15em;
+  font-weight: var(--w-title);
 }
 
 /* ===== 글자 단추(링크 모양) — 상단 줄의 홈으로·다른 장 ===== */
@@ -1069,17 +1205,47 @@ pre {
 
 /* ===== 홈 — 소개 한 줄, 주 단추, 기호 지도 ===== */
 .rd-home {
-  padding-top: var(--s6);
+  padding-top: var(--s2);
+  padding-bottom: var(--s5);
 }
 
 .rd-home__intro {
-  max-width: 760px;
-  margin-bottom: var(--s6);
+  display: grid;
+  grid-template-columns: 54% 46%;
+  justify-items: start;
+  align-content: center;
+  margin-bottom: var(--s3);
+}
+
+.rd-home__art {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  width: 100%;
+  max-height: min(38vh, 360px);
+  height: auto;
+  object-fit: contain;
+  align-self: center;
+}
+
+.rd-home__intro .rd-btn {
+  align-self: start;
+  gap: var(--s2);
+  min-height: 56px;
+  font-size: var(--t-lg);
+}
+
+.rd-home__map-title {
+  margin: 0 0 var(--s3);
+  font-size: clamp(1.5rem, 2.4vw, 2.125rem);
+  letter-spacing: -0.025em;
+  line-height: var(--lh-title);
 }
 
 .rd-home__headline {
+  align-self: end;
   margin: 0 0 var(--s2);
-  font-size: var(--t-display-sub);
+  font-size: clamp(2rem, 4vw, 3.375rem);
+  text-wrap: balance;
   font-weight: var(--w-display);
   line-height: var(--lh-tight);
   letter-spacing: -0.03em;
@@ -1087,9 +1253,11 @@ pre {
 }
 
 .rd-home__lead {
+  align-self: center;
   margin: 0 0 var(--s4);
   color: var(--ink-soft);
-  font-size: var(--t-lg);
+  font-size: clamp(1.0625rem, 1.55vw, 1.3125rem);
+  text-wrap: balance;
   line-height: var(--lh-title);
   word-break: keep-all;
 }
@@ -1105,10 +1273,13 @@ pre {
 
 .rd-map__cell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--s1);
   width: 100%;
-  min-height: 132px;
-  padding: var(--s3);
+  height: 100%;
+  min-height: 116px;
+  padding: var(--s2) 20px;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--card);
@@ -1134,11 +1305,18 @@ pre {
 }
 
 .rd-map__cell[data-start-here="true"] {
-  border-color: var(--ink);
+  border-color: var(--acc-clay);
+  background: color-mix(in srgb, var(--acc-clay) 6%, var(--card));
 }
 
-.rd-map__start {
-  color: var(--ink);
+.rd-map__cell[data-start-here="true"] .rd-map__state {
+  color: var(--acc-clay-text);
+}
+
+.rd-map__arrow {
+  grid-area: 1 / 2;
+  place-self: start end;
+  color: var(--ink-soft);
 }
 
 .rd-map__cell[data-state="unavailable"] {
@@ -1146,32 +1324,43 @@ pre {
 }
 
 .rd-map__name {
+  grid-row: 2;
+  align-self: end;
   font-size: var(--t-lg);
   font-weight: var(--w-title);
   line-height: var(--lh-title);
 }
 
 .rd-map__example {
-  color: var(--ink-soft);
-  font-size: var(--t-sm);
+  grid-area: 1 / 1 / 2 / -1;
+  font-size: 2.5rem;
+  font-weight: var(--w-title);
+  line-height: var(--lh-tight);
   white-space: pre;
 }
 
+.rd-map__cell:is([data-mark="link"], [data-mark="image"], [data-mark="table"]) .rd-map__example {
+  font-size: clamp(1.5rem, 2.25vw, 1.875rem);
+}
+
 .rd-map__state {
+  grid-row: 2;
   display: flex;
   align-items: center;
   gap: var(--s1);
   align-self: end;
   color: var(--ink-soft);
-  font-size: var(--t-xs);
+  font-size: var(--t-sm);
+  line-height: var(--lh-title);
   font-weight: var(--w-label);
 }
 
 /* 상태 점: 안 해봄은 빈 고리, 해봄은 butter, 익숙함은 leaf. 글자로도 적는다. */
 .rd-map__dot {
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid var(--ink-soft);
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
   border-radius: 50%;
   transition:
     background-color var(--dur-slow) var(--ease),
@@ -1395,7 +1584,9 @@ pre {
 
 /* ===== 머리말 도구 — 소리 · 설정 (글자 단추, 언어 토글 왼쪽) ===== */
 .rd-tool {
-  min-height: 32px;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
   white-space: nowrap;
   padding: 0 var(--s1);
   border: 0;
@@ -1403,10 +1594,14 @@ pre {
   background: transparent;
   color: var(--ink-soft);
   font: inherit;
-  font-size: var(--t-xs);
+  font-size: var(--t-sm);
   font-weight: var(--w-label);
   cursor: pointer;
   transition: color var(--dur) var(--ease);
+}
+
+.rd-tool svg {
+  display: none;
 }
 
 .rd-tool:hover,
@@ -1497,6 +1692,8 @@ pre {
    휴대폰은 아래 전체 ===== */
 .rd-consent {
   position: fixed;
+  max-height: calc(100dvh - var(--s5));
+  overflow: auto;
   left: var(--s3);
   bottom: var(--s3);
   z-index: 40;
@@ -1744,12 +1941,64 @@ pre {
   .rd-map {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
+  .rd-review {
+    --review-gutter: 44px;
+  }
+
+  .rd-review__head:not(.rd-review__head--gutter),
+  .rd-review__target,
+  .rd-review__editor .markdown-source-editor__mount .cm-content {
+    padding-inline: var(--s2);
+  }
+}
+
+@media (max-width: 1180px) {
+  .rd-map__cell:lang(en) .rd-map__state {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .rd-map__cell:lang(en) .rd-map__name {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ===== 휴대폰 — 상하 스택, 판정 바는 화면 아래 고정 ===== */
 @media (max-width: 767px) {
   .rd-header {
     padding: 0 var(--s2);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .rd-logo {
+    font-size: var(--t-base);
+    white-space: nowrap;
+  }
+
+  .rd-tool {
+    width: 44px;
+  }
+
+  .rd-tool svg {
+    display: block;
+    width: 21px;
+  }
+
+  .rd-tool span {
+    display: none;
+  }
+
+  .rd-settings {
+    position: static;
+  }
+
+  .rd-settings__panel {
+    right: var(--s2);
+  }
+
+  .rd-lang {
+    padding: var(--s1) 12px;
   }
 
   .rd-main {
@@ -1757,11 +2006,41 @@ pre {
   }
 
   .rd-instruction-block {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--s1);
     margin-bottom: var(--s2);
+  }
+
+  .rd-instruction-block__text {
+    display: contents;
+  }
+
+  .rd-instruction-block .rd-btn--quiet {
+    grid-area: 1 / 2;
+    padding-inline: var(--s1);
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+
+  .rd-instruction-block .rd-btn--quiet:lang(en) span {
+    display: none;
+  }
+
+  .rd-teaching {
+    grid-column: 1 / -1;
+    font-size: 1rem;
+  }
+
+  .rd-teaching + .rd-teaching {
+    margin-top: 0;
   }
 
   .rd-instruction {
     font-size: var(--t-base);
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   /* 휴대폰은 폭이 좁아 한 단계씩 줄인다. 그래도 원래보다 크다. */
@@ -1770,7 +2049,9 @@ pre {
     --doc-h1: 1.625rem; /* 26px */
     --doc-h2: 1.3125rem; /* 21px */
     --doc-code: 1rem; /* 16px */
-    --editor-text: 1.0625rem; /* 17px */
+    --editor-text: 1.1875rem;
+    --mark-text: 1.5rem;
+    padding-bottom: 0;
   }
 
   .rd-panel {
@@ -1797,12 +2078,30 @@ pre {
   }
 
   .rd-review__head {
+    min-height: 44px;
     padding: var(--s1) var(--s2);
   }
 
   .rd-review__head--editor {
     order: 3;
     border-top: 1px solid var(--line);
+  }
+
+  .rd-review__head--editor .rd-editor__options {
+    gap: 4px var(--s1);
+  }
+
+  .rd-mode__part {
+    padding-inline: 6px;
+  }
+
+  .rd-mode__part,
+  .rd-check {
+    font-size: 0.875rem;
+  }
+
+  .rd-key--text:lang(en) {
+    font-size: 0.875rem;
   }
 
   .rd-review__target {
@@ -1839,43 +2138,78 @@ pre {
     align-items: flex-start;
   }
 
-  .rd-bar--mobile-fixed {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 20;
-    margin: 0;
+  .rd-practice .rd-bar {
+    margin: var(--s2) calc(-1 * var(--s2)) 0;
     padding: 0 var(--s2) env(safe-area-inset-bottom);
     border-top: 1px solid var(--line);
     border-radius: 0;
-    background: var(--bg);
   }
 
-  .rd-bar--mobile-fixed.rd-bar--pass {
-    background: var(--acc-leaf-soft);
+  .rd-practice .rd-bar--pass {
     border-top-color: transparent;
   }
 
-  .rd-bar__inner {
+  .rd-practice .rd-bar__inner {
     gap: var(--s1);
+    padding-inline: 0;
   }
 
-  .rd-bar__status {
-    font-size: var(--t-xs);
+  .rd-practice .rd-bar__status {
+    font-size: 1rem;
+    max-height: 20dvh;
+    overflow: auto;
+  }
+
+  .rd-bar__inner kbd {
+    display: none;
   }
 
   .rd-btn {
-    padding: 0 var(--s2);
-    font-size: var(--t-xs);
+    padding: 0 12px;
+    font-size: var(--t-sm);
   }
 
   .rd-home {
-    padding-top: var(--s4);
+    padding: var(--s3) var(--s2) var(--s4);
   }
 
   .rd-home__intro {
-    margin-bottom: var(--s4);
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px var(--s1);
+    align-items: center;
+    margin-bottom: var(--s2);
+  }
+
+  .rd-home__headline,
+  .rd-home__lead {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  .rd-home__headline {
+    font-size: clamp(1.625rem, 7.8vw, 2.625rem);
+  }
+
+  .rd-home__lead {
+    line-height: 1.45;
+  }
+
+  .rd-home__art {
+    grid-row: 3;
+    width: min(100%, 190px);
+    justify-self: center;
+  }
+
+  .rd-home__intro .rd-btn {
+    min-height: 50px;
+    align-self: center;
+    font-size: var(--t-base);
+    padding: 0 var(--s2);
+    gap: var(--s1);
+  }
+
+  .rd-home__map-title {
+    margin-bottom: var(--s2);
   }
 
   .rd-map {
@@ -1884,12 +2218,36 @@ pre {
   }
 
   .rd-map__cell {
-    min-height: 112px;
-    padding: var(--s2);
+    min-height: 98px;
+    padding: 12px;
+    gap: 6px;
+    border-radius: 12px;
+  }
+
+  .rd-map__example {
+    font-size: 2rem;
+  }
+
+  .rd-map__cell:is([data-mark="link"], [data-mark="image"], [data-mark="table"]) .rd-map__example {
+    font-size: clamp(1rem, calc(7.2vw - 9px), 1.5rem);
+  }
+
+  .rd-map__arrow {
+    width: 15px;
   }
 
   .rd-map__name {
     font-size: var(--t-base);
+  }
+
+  .rd-map__state {
+    gap: 4px;
+    font-size: var(--t-xs);
+  }
+
+  .rd-map__dot {
+    width: 9px;
+    height: 9px;
   }
 
   .rd-footer {
@@ -1897,12 +2255,17 @@ pre {
   }
 
   .rd-topline {
-    gap: var(--s2);
+    gap: var(--s1);
+    flex-wrap: wrap;
     margin-bottom: var(--s2);
   }
 
+  .rd-run-bars i {
+    width: clamp(10px, 4vw, 20px);
+  }
+
   .rd-tools {
-    gap: var(--s1);
+    gap: 0;
   }
 
   .rd-consent {
@@ -1914,24 +2277,52 @@ pre {
   }
 }
 
-/* ===== 모션을 끈 사용자에게는 전부 끈다 ===== */
-/* 아주 좁은 폭(320~399px): 로고 그림만 남기고 도구를 한 줄에 둔다. 로고 링크의
-   이름("Nabi Markdown 홈")은 그대로 읽힌다. */
-@media (max-width: 399px) {
+@media (max-width: 369px) {
   .rd-logo span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    display: none;
   }
 
-  .rd-lang {
-    padding: var(--s1) 12px;
+  .rd-map__name {
+    grid-column: 1 / -1;
+  }
+
+  .rd-map__cell {
+    padding: 10px;
+  }
+
+  .rd-map__cell[data-mark="image"] .rd-map__example {
+    letter-spacing: -0.04em;
+  }
+
+  .rd-keys {
+    gap: 4px;
+  }
+
+  .rd-map__state {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .rd-key--text:lang(en) svg {
+    display: none;
   }
 }
 
+@media (max-height: 500px) {
+  .rd-header,
+  .rd-practice .rd-bar {
+    position: static;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .rd-logo img {
+    filter: invert(1);
+    mix-blend-mode: screen;
+  }
+}
+
+/* ===== 모션을 끈 사용자에게는 전부 끈다 ===== */
 @media (prefers-reduced-motion: reduce) {
   .rd *,
   .rd *::before,

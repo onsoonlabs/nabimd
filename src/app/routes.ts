@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react"
+import type { Lang } from "../i18n/text"
 import { isMark, type MarkId } from "./marks"
 
 /**
- * Three addresses, so the analytics beacon can count the steps (plan §4.6):
+ * Learning addresses, so the analytics beacon can count the steps (plan §4.6):
  * `/` home, `/practice` writing, `/done` summary — all below the deployment
  * base (`NABI_BASE_PATH`, `/nabimd/` in production).
  *
@@ -11,6 +12,8 @@ import { isMark, type MarkId } from "./marks"
  */
 export type Route =
   | { name: "home" }
+  | { name: "collection" | "test" | "convert" }
+  | { name: "guide"; lang: Lang; mark?: MarkId }
   | { name: "practice"; mark?: MarkId; doc?: string }
   | { name: "done" }
 
@@ -20,16 +23,22 @@ function normalizeBase(base: string): string {
   return base.endsWith("/") ? base : `${base}/`
 }
 
-export function parseRoute(
-  pathname: string,
-  search: string,
-  base: string,
-): Route {
+export function parseRoute(pathname: string, search: string, base: string): Route {
   const root = normalizeBase(base)
-  const rest = pathname.startsWith(root)
-    ? pathname.slice(root.length)
-    : pathname.replace(/^\//, "")
+  const rest = pathname.startsWith(root) ? pathname.slice(root.length) : pathname.replace(/^\//, "")
   const segment = rest.replace(/\/+$/, "")
+  if (segment === "collection" || segment === "test" || segment === "convert") {
+    return { name: segment }
+  }
+  const guide = /^(en\/)?guide(?:\/(.*))?$/.exec(segment)
+  if (guide) {
+    const mark = guide[2]
+    return {
+      name: "guide",
+      lang: guide[1] ? "en" : "ko",
+      ...(mark && isMark(mark) ? { mark } : {}),
+    }
+  }
   if (segment === "practice") {
     const params = new URLSearchParams(search)
     const mark = params.get("mark")
@@ -47,6 +56,14 @@ export function parseRoute(
 export function routeHref(route: Route, base: string): string {
   const root = normalizeBase(base)
   switch (route.name) {
+    case "guide":
+      return (
+        root + (route.lang === "en" ? "en/" : "") + "guide" + (route.mark ? "/" + route.mark : "")
+      )
+    case "test":
+    case "convert":
+    case "collection":
+      return root + route.name
     case "home":
       return root
     case "done":

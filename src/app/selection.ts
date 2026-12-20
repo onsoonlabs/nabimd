@@ -85,23 +85,18 @@ export function pickTodayFive(
     })
     .sort(
       (left, right) =>
-        left.state - right.state ||
-        left.passes - right.passes ||
-        left.tiebreak - right.tiebreak,
+        left.state - right.state || left.passes - right.passes || left.tiebreak - right.tiebreak,
     )
     .map(({ mark }) => mark)
 
-  const singleSlots =
-    mixed.length > 0 && singles.length > 0 ? RUN_SIZE - 1 : RUN_SIZE
+  const singleSlots = mixed.length > 0 && singles.length > 0 ? RUN_SIZE - 1 : RUN_SIZE
   const run: PracticeItem[] = []
   const used = new Set<string>()
   const queue = [...ranked]
 
   for (let slot = 0; slot < singleSlots && queue.length > 0; slot += 1) {
     const previous = run.at(-1)
-    const queueIndex = queue.findIndex(
-      (mark) => !previous || !previous.marks.includes(mark),
-    )
+    const queueIndex = queue.findIndex((mark) => !previous || !previous.marks.includes(mark))
     if (queueIndex < 0) break
     const [mark] = queue.splice(queueIndex, 1) as [MarkId]
     queue.push(mark)
@@ -122,16 +117,12 @@ export function pickTodayFive(
 
   if (mixed.length > 0 && run.length < RUN_SIZE) {
     const last = run.at(-1)
-    const apart = last
-      ? mixed.filter((item) => !sharesMark(item, last.marks))
-      : mixed
+    const apart = last ? mixed.filter((item) => !sharesMark(item, last.marks)) : mixed
     // A mark first seen in the closing document would be met without its
     // own page, so prefer documents made only of marks already practised.
     const met = new Set<MarkId>(run.flatMap((entry) => entry.marks))
     const known = apart.filter((item) =>
-      item.marks.every(
-        (mark) => met.has(mark) || markState(progress, mark) !== "new",
-      ),
+      item.marks.every((mark) => met.has(mark) || markState(progress, mark) !== "new"),
     )
     const choice = pickPreferringFresh(
       known.length > 0 ? known : apart.length > 0 ? apart : mixed,
@@ -141,6 +132,17 @@ export function pickTodayFive(
     if (choice) run.push(choice)
   }
 
+  if (
+    run[0]?.marks[0] === "heading" &&
+    !progress.recentIds.length &&
+    !Object.keys(progress.marks).length
+  ) {
+    const first = singles.find(
+      (item) =>
+        item.problem.id === "ko-heading-moa-memo-readme" || item.problem.id === "l1-heading-apple",
+    )
+    if (first && !run.slice(1).includes(first)) run[0] = first
+  }
   return run
 }
 
@@ -172,9 +174,6 @@ export function pickForMark(
   )
 }
 
-export function hasDocumentForMark(
-  items: readonly PracticeItem[],
-  mark: MarkId,
-): boolean {
+export function hasDocumentForMark(items: readonly PracticeItem[], mark: MarkId): boolean {
   return items.some((item) => !item.mixed && item.marks[0] === mark)
 }

@@ -1,3 +1,4 @@
+import { alignMarkSlots } from "../editor/markSlots"
 import { deriveFocusedBlankSource } from "../content/plaintextStarter"
 import type { MarkdownBlankGuideSource } from "../editor/markdownBlankGuides"
 import type { MarkId } from "./marks"
@@ -55,5 +56,23 @@ export function focusedBlankSource(
     const inBlank = marksInBlank(markers)
     return inBlank.size === 0 || marks.some((mark) => inBlank.has(mark))
   })
-  return focused.guides.length > 0 ? focused : everyBlank
+  const base = focused.guides.length > 0 ? focused : everyBlank
+  const slots = alignMarkSlots(target, base)
+  if (!slots) return base
+  const guides: MarkdownBlankGuideSource["guides"][number][] = []
+  let output = ""
+  let cursor = 0
+  for (const slot of slots) {
+    output += target.slice(cursor, slot.from)
+    const gap = target.slice(slot.from, slot.to)
+    // Addresses and fence language tags are content. Leave their surrounding
+    // punctuation editable, even when it shares a gap with another mark.
+    for (const piece of gap.split(/((?<=\]\()(?:https?:\/\/|\/)[^)]+|(?<=`{3})[a-z]+$)/i)) {
+      if (!piece) continue
+      if (/^[a-z/]/i.test(piece) && !piece.startsWith("x")) output += piece
+      else guides.push({ from: output.length, markers: piece, expected: piece })
+    }
+    cursor = slot.to
+  }
+  return { starterText: output + target.slice(cursor), guides }
 }
