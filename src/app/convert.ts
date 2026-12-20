@@ -50,13 +50,17 @@ export function formatted(source: string, t: Translate) {
   const root = parseMarkdownSource(source)
   // References are document-wide, even inside a list or quote. The first definition wins.
   const refs = new Map<string, string>()
-  function collectDefinitions(node: Nodes) {
-    if (node.type === "definition" && !refs.has(node.identifier)) {
-      refs.set(node.identifier, node.url)
+  // Remove definitions and only the containers they empty before numbering either output.
+  function keepContent(node: Nodes): boolean {
+    if (node.type === "definition") {
+      if (!refs.has(node.identifier)) refs.set(node.identifier, node.url)
+      return false
     }
-    if ("children" in node) node.children.forEach(collectDefinitions)
+    if (!("children" in node) || node.children.length === 0) return true
+    node.children = node.children.filter(keepContent)
+    return node.children.length > 0
   }
-  collectDefinitions(root)
+  root.children = root.children.filter(keepContent)
 
   let cells = 0
   function render(node: Nodes, rich: boolean, index = 0, start?: number): string {
@@ -131,8 +135,6 @@ export function formatted(source: string, t: Translate) {
             .join(rich ? "" : "\t"),
         )
       }
-      case "definition":
-        return ""
       default:
         return children(node.type === "root" ? "\n\n" : "")
     }

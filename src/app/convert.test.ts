@@ -29,10 +29,27 @@ it("resolves references from nested blocks in document order in both formats", (
       "- [faq]: /help\n\n[ref]: /later",
     t,
   )
-  for (const output of [plain, html]) {
-    expect(output).toContain("Docs (https://example.com/docs) and Help (/help)")
-    expect(output).not.toContain("/later")
-  }
+  const expected = "Docs (https://example.com/docs) and Help (/help)"
+  expect(plain).toBe(expected)
+  expect(html).toBe(`<p>${expected}</p>`)
+})
+
+it("omits definition-only items before numbering and keeps their siblings and links", () => {
+  const { plain, html } = formatted(
+    "5. Review\n6. > [ref]: /docs\n7. [Docs][ref]\n\n- [x] Done",
+    t,
+  )
+  expect(plain).toBe("5. Review\n6. Docs (/docs)\n\n• ☑ Done")
+  expect(html).toBe(
+    '<ol start="5"><li><p>Review</p></li><li><p>Docs (/docs)</p></li></ol>' +
+      "<ul><li>☑ <p>Done</p></li></ul>",
+  )
+})
+
+it("keeps real content in the same item as a reference definition", () => {
+  const { plain, html } = formatted("- [ref]: /docs\n\n  Read [this][ref]", t)
+  expect(plain).toBe("• Read this (/docs)")
+  expect(html).toBe("<ul><li><p>Read this (/docs)</p></li></ul>")
 })
 
 it("generates only inert text and formatted tags, never active HTML or remote resources", () => {
