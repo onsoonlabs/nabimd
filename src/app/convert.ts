@@ -103,6 +103,9 @@ export function formatted(source: string, t: Translate) {
         return !url || label === text(url) ? label : label + " (" + text(url) + ")"
       }
       case "list":
+        if (rich && node.ordered && node.start != null && node.start !== 1) {
+          return `<ol start="${node.start}">${children()}</ol>`
+        }
         return tag(node.ordered ? "ol" : "ul", children("\n"))
       case "listItem": {
         const tick = node.checked == null ? "" : node.checked ? "☑ " : "☐ "

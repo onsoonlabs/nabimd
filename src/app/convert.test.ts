@@ -15,6 +15,14 @@ it("explains unsupported cells and large inputs without truncation", () => {
   expect(convert("A".repeat(100001), false, true, t).error).toBe(t("convert.limit"))
   expect(convert("a\t".repeat(10000), true, true, t).error).toBe(t("convert.limit"))
 })
+it("keeps the first number of an ordered list in both clipboard formats", () => {
+  const { plain, html } = formatted("5. Review\n6. Publish", t)
+  expect(plain).toBe("5. Review\n6. Publish")
+  expect(html).toContain('<ol start="5">')
+  expect(formatted("0. Draft", t).html).toContain('<ol start="0">')
+  expect(formatted("- Draft", t).html).toContain("<ul>")
+})
+
 it("generates only inert text and formatted tags, never active HTML or remote resources", () => {
   const { plain, html } = formatted(
     "# Test\n\n**A** [link](https://example.com) ![alt](https://example.com/image)\n\n<img src=x onerror=alert(1)>",
