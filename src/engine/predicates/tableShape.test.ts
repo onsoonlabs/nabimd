@@ -44,6 +44,13 @@ describe("table shape on block-count", () => {
     expect(passes(tableCheck({ headerCells: 2, minBodyRows: 2 }), source)).toBe(true)
   })
 
+  it.each(["| 화 김밥 |", "| 화 | |", "| 화 | 김밥 | 더 |"])("rejects a broken row %s", (row) => {
+    const check = tableCheck({ headerCells: 2, minBodyRows: 1 })
+    const source = twoByTwo.replace("| 화 | 김밥 |", row)
+    expect(passes(check, source)).toBe(false)
+    expect(passes({ ...check, tableShape: undefined }, source)).toBe(false)
+  })
+
   it("rejects a table with no body rows", () => {
     const source = "| 요일 | 메뉴 |\n| --- | --- |"
     expect(passes(tableCheck({ headerCells: 2, minBodyRows: 1 }), source)).toBe(false)

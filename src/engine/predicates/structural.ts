@@ -87,6 +87,15 @@ function blockCountPasses(
     )
     return inRange(count, check.min, check.max)
   }
+  // Earlier table exercises specify a block count without a fixed width.
+  if (check.block === "table" && check.min) {
+    const nodes = nodesInScope(context, check.scope)
+    const candidates = check.recursive ? descendants(nodes) : nodes
+    const count = candidates.filter((node) =>
+      node.type === "table" && completeTable(node as Table),
+    ).length
+    return inRange(count, check.min, check.max)
+  }
   const count = countBlockNodes(
     context,
     check.scope,
@@ -115,9 +124,8 @@ export function countBlockNodes(
 
 /**
  * Tables in scope whose header has exactly `shape.headerCells` cells and whose
- * body has a row count inside the shape's range. A body row counts only when
- * one of its cells has visible text, so padding a table with empty rows does
- * not stand in for the rows the document asks for.
+ * body fits the row range. Reject ragged rows before GFM pads or truncates
+ * them for display, and require visible content in each exercise cell.
  */
 export function countShapedTables(
   context: EvaluationContext,
@@ -132,13 +140,16 @@ export function countShapedTables(
     .filter((table) => {
       const [header, ...body] = table.children
       if (!header || header.children.length !== shape.headerCells) return false
-      const bodyRows = body.filter((row) =>
-        row.children.some((cell) =>
-          hasMeaningfulCharacters(visibleText(cell as unknown as AstNode)),
-        ),
-      ).length
-      return inRange(bodyRows, shape.minBodyRows, shape.maxBodyRows)
+      return completeTable(table) && inRange(body.length, shape.minBodyRows, shape.maxBodyRows)
     }).length
+}
+
+function completeTable(table: Table): boolean {
+  const width = table.children[0]?.children.length
+  return table.children.every((row) =>
+    row.children.length === width &&
+    row.children.every((cell) => hasMeaningfulCharacters(visibleText(cell))),
+  )
 }
 
 function visibleText(node: AstNode): string {
@@ -154,6 +165,20 @@ function inlinePresencePasses(
   check: Extract<StructuralCheck, { kind: "inline-presence" }>,
   context: EvaluationContext,
 ) {
+  // A parsed emphasis node can still have a stray delimiter next to it.
+  // Check text siblings so balanced nested emphasis and code stay valid.
+  if ((check.inline === "strong" || check.inline === "emphasis") && check.min) {
+    for (const parent of descendants(nodesInScope(context, check.scope))) {
+      const children = parent.children ?? []
+      for (const [index, child] of children.entries()) {
+        if (child.type !== check.inline) continue
+        const before = children[index - 1]
+        const after = children[index + 1]
+        if (before?.type === "text" && /(?<!\\)[*_]$/.test(sourceForNode(before, context.source))) return false
+        if (after?.type === "text" && /^[*_]/.test(sourceForNode(after, context.source))) return false
+      }
+    }
+  }
   const count = countInlineNodes(
     context,
     check.scope,
@@ -255,6 +280,12 @@ function listShapePasses(
             (ancestorOrder) => ancestorOrder === ordered,
           )) &&
         inRange(list.children.length, check.minItems, check.maxItems) &&
+        // A missing space or a literal bullet folds the next item into prose.
+        (ordered || !list.children.some((item) => item.children.some((block) =>
+          block.type === "paragraph" && block.children.some((inline) =>
+            inline.type === "text" && /\n[ \t]*(?:[-+*]\p{L}|•[ \t])/u.test(sourceForNode(inline, context.source)),
+          ),
+        ))) &&
         (!check.requireNonemptyItems ||
           list.children.every(listItemHasContent)) &&
         (!check.requireVisibleItems ||

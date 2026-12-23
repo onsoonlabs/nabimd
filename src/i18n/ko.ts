@@ -237,6 +237,7 @@ export const ko = {
   "bar.finish": "다섯 장 끝",
 
   "verdict.pass": "통과 — {marks} 기호를 바르게 썼다.",
+  "verdict.listStart": "목표의 첫 번호는 1이다.",
   "verdict.lineOne": "{line}번째 줄",
   "verdict.lineRange": "{from}~{to}번째 줄",
   "verdict.withLines": "{where}: {message}",

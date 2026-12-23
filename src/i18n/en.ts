@@ -233,6 +233,7 @@ export const en: Readonly<Record<TextKey, string>> = {
   "bar.finish": "Finish the five",
 
   "verdict.pass": "Passed — you wrote the {marks} mark correctly.",
+  "verdict.listStart": "The goal starts at 1.",
   "verdict.lineOne": "Line {line}",
   "verdict.lineRange": "Lines {from}–{to}",
   "verdict.withLines": "{where}: {message}",
