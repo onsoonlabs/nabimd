@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test"
+import { withinRuntimeBudget } from "../../src/content/runtimeBudget"
 import { koreanItems } from "../../src/app/bankKo"
 import { getCurriculumElements } from "../../src/content/curriculumElements"
 import { derivePlaintextStarter } from "../../src/content/plaintextStarter"
@@ -7,12 +8,13 @@ import { MARKS } from "../../src/app/marks"
 import { focusedBlankSource } from "../../src/app/focusSlots"
 import { deriveMarkdownBlankGuides } from "../../src/content/plaintextStarter"
 import { translator } from "../../src/i18n/text"
-import { runtime, readDraft, replaceDraft, useLanguage } from "./support/practice"
+import { editorContent, runtime, readDraft, replaceDraft, useLanguage } from "./support/practice"
 
 const banks = {
   ko: koreanItems(),
   en: Object.values(runtime.levels)
     .flat()
+    .filter(withinRuntimeBudget)
     .flatMap((problem) => {
       const marks = getCurriculumElements(problem)
       return problem.flavor === "standard" && marks.length && marks.every(isMark)
@@ -143,3 +145,27 @@ test("repair only the missing or extra character on the installation line", asyn
     await expect(cue).toHaveCount(0)
   }
 })
+
+for (const lang of ["ko", "en"] as const) {
+  for (const { problem, marks } of banks[lang]) {
+    const { target, starterText, id } = problem
+    const { guides } = focusedBlankSource(target, starterText, marks, deriveMarkdownBlankGuides(target))
+    if (!process.env.NABI_ALL_KEYS && !guides.some(({ expected }) => /.+ .+/.test(expected!))) continue
+
+    test(`keyboard ${lang} ${id}`, async ({ page }) => {
+      await useLanguage(page, lang)
+      await page.goto("/practice?doc=" + id)
+      await page.locator(".puzzle-cell").first().waitFor({ state: "attached" })
+      await editorContent(page).focus()
+      for (const [index, guide] of guides.entries()) {
+        if (index) await page.keyboard.press("Tab")
+        for (const key of guide.expected!) {
+          await page.keyboard.press(key === " " ? "Space" : key === "\n" ? "Enter" : key)
+        }
+      }
+      expect(await readDraft(page)).toBe(target)
+      await page.keyboard.press("Control+Enter")
+      await expect(page.getByTestId("rd-bar")).toHaveAttribute("data-tone", "pass")
+    })
+  }
+}
