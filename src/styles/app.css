@@ -1706,6 +1706,12 @@ pre {
   box-shadow: var(--shadow);
 }
 
+/* The practice keyboard needs the full viewport, even before a choice. */
+.rd-practice ~ .rd-consent {
+  position: static;
+  margin: 0 auto var(--s3);
+}
+
 .rd-consent__title {
   margin: 0 0 var(--s1);
   font-size: var(--t-base);
