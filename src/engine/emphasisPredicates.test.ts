@@ -91,6 +91,10 @@ describe("bold emphasis predicates", () => {
     })
   })
 
+  it.each(["***One**", "**One***", "**One** and ***Two**"])("rejects a visible extra star in %s", (source) => {
+    expect(evaluateProblem(problem(), source).status).toBe("fail")
+  })
+
   it("keeps extra bold phrases Matched while offering one restraint review", () => {
     expect(evaluateProblem(problem({ editorial: true }), "**One point**")).toEqual({
       status: "matched",

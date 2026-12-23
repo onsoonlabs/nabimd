@@ -42,6 +42,7 @@ export type SheetVerdict =
       id: number
       /** The draft that passed, kept for the side-by-side render. */
       source: string
+      nonDefaultStart?: boolean
       reviews: readonly string[]
     }
 
@@ -212,6 +213,10 @@ export function usePracticeSheet(
         kind: "pass",
         id,
         source: draft,
+        nonDefaultStart: item.marks.includes("ordered-list") &&
+          createEvaluationContext(draft).blocks.some(
+            (node) => node.type === "list" && node.ordered && node.start !== 1,
+          ),
         reviews: evaluation.reviewItems.slice(0, REVIEWS_SHOWN).map((review) => review.message),
       })
       return
@@ -225,7 +230,7 @@ export function usePracticeSheet(
       lines: failureLines(problem, evaluation, draft),
       failedLines: allFailureLines(problem, evaluation, draft),
     })
-  }, [problem, retries])
+  }, [problem, retries, item.marks])
 
   const changeDraft = useCallback((value: string) => {
     draftRef.current = value

@@ -501,7 +501,7 @@ function statusOf(sheet: PracticeSheet, t: Translate): Status {
     return { where, text: message }
   }
   const passed = t("verdict.pass", { marks: markNames(marks, t) })
-  const review = verdict.reviews[0]
+  const review = verdict.nonDefaultStart ? t("verdict.listStart") : verdict.reviews[0]
   return { text: review ? `${passed} ${review}` : passed }
 }
 
