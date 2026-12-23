@@ -79,3 +79,21 @@ it.each([
   expect(row.children[1]?.children[0]).toMatchObject({ type: "text", value: "참고 !" })
   expect(row.children[1]?.children[1]).toMatchObject({ type: "link", url })
 })
+
+it.each([
+  ["https://example.com/a", "."],
+  ["https://example.com/a", ","],
+  ["https://example.com/a", "!"],
+  ["https://example.com/a", ")"],
+  ["https://example.com/a_(b)", ")."],
+  ["https://example.com/a|b_(문서)", "?!"],
+])("keeps prose punctuation outside %s%s", (url, suffix) => {
+  const { source } = tableSource("URL\n(" + url + suffix, true, t)
+  const table = parseMarkdownSource(source).children[0]
+  if (table?.type !== "table") throw new Error(source)
+  expect(table.children[1]?.children[0]?.children).toMatchObject([
+    { type: "text", value: "(" },
+    { type: "link", url },
+    { type: "text", value: suffix },
+  ])
+})

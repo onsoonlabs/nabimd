@@ -11,9 +11,23 @@ function tableCell(cell: string) {
   return cell
     .replace(/https?:\/\/[^\s<>"\\]+|[\\|`*_[\]~<>&!]/gi, (part) => {
       if (part.length === 1) return escapeText(part)
-      if (!part.includes("|")) return `<${part}>`
-      const destination = part.replace(/[|&]/g, "\\$&")
-      return `[${escapeText(part)}](<${destination}>)`
+      // Keep sentence punctuation outside the link, but retain parentheses in the URL.
+      let depth = 0
+      let end = 0
+      for (let i = 0; i < part.length; i++) {
+        const char = part[i]!
+        if (char === "(") depth++
+        if (char === ")") {
+          if (!depth) continue
+          depth--
+        }
+        if (!/[.,!?:;']/.test(char)) end = i + 1
+      }
+      const url = part.slice(0, end)
+      const suffix = escapeText(part.slice(end))
+      if (!url.includes("|")) return `<${url}>${suffix}`
+      const destination = url.replace(/[|&]/g, "\\$&")
+      return `[${escapeText(url)}](<${destination}>)${suffix}`
     })
     .replace(/^ +| +$/g, (s) => "&#32;".repeat(s.length))
 }
