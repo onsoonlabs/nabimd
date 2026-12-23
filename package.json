@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:keyboard": "NABI_ALL_KEYS=1 playwright test puzzle.spec.ts -g keyboard --fully-parallel --workers=2",
     "lint:ko-copy": "node scripts/lint-ko-copy.mjs",
     "test:e2e:production": "playwright test tests/e2e/production-health.spec.ts --project=chromium",
     "third-party-notices:generate": "node scripts/generate-third-party-notices.mjs",

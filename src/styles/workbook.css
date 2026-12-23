@@ -367,7 +367,13 @@
     background-color 125ms,
     box-shadow 125ms;
 }
+/* Chromium can place the next keystroke before a flex container's lone space. */
+.rd-editor .puzzle-space {
+  display: inline-block;
+}
 .rd-editor .puzzle-space::before {
+  inset: 0;
+  margin: auto;
   content: "";
   position: absolute;
   width: 46%;
