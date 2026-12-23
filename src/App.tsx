@@ -27,6 +27,8 @@ import {
   saveLearning,
   type StoredLearning,
 } from "./progress/learningStore"
+import { localDay } from "./progress/collection"
+import { clearRun, resumeRun, saveRun } from "./progress/runStore"
 import { playFeedbackSound } from "./sound/feedbackSound"
 import { reportUsage } from "./usage/reportUsage"
 import "./styles/tokens.css"
@@ -35,11 +37,13 @@ import "./styles/workbook.css"
 
 /** Today's five in progress. `index === items.length` means finished. */
 type Run = {
+  day: string
   id: number
   lang: Lang
   items: PracticeItem[]
   index: number
-  results: (SheetResult | undefined)[]
+  resumedPassIndex?: number
+  results: (SheetResult | { passed: true } | undefined)[]
   /** Progress when the bundle started; the summary shows what changed. */
   before: LangProgress
 }
@@ -90,6 +94,7 @@ function practiceView(
     status: "ready",
     item,
     sheetKey: `run-${run.id}-${run.index}-${item.problem.id}`,
+    resumedPass: run.resumedPassIndex === run.index,
     position: { current: run.index + 1, total: run.items.length },
     isLast: run.index === run.items.length - 1,
     focusEditor,
@@ -132,18 +137,27 @@ function Shell({ route }: { route: Route }) {
     setTemporary(!saveLearning(storage, learning))
   }, [learning, storage])
 
+  const inRun = route.name === "practice" && !route.doc && !route.mark
+  const resetRun = useCallback(() => {
+    clearRun(storage)
+    setRun(null)
+    credited.current = ""
+    if (inRun) navigate({ name: "home" })
+  }, [inRun, storage])
+
   // Another tab of this app saved progress: take it over instead of
   // overwriting it with this tab's older copy on the next save.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== LEARNING_STORAGE_KEY && event.key !== null) return
+      if (event.key === null || event.newValue === null) resetRun()
       lastStored.current = loadLearning(storage)
       setReward(undefined)
       setLearning(lastStored.current)
     }
     window.addEventListener("storage", onStorage)
     return () => window.removeEventListener("storage", onStorage)
-  }, [storage])
+  }, [resetRun, storage])
 
   const setBlankPage = useCallback((blank: boolean) => {
     setLearning((current) => ({ ...current, blankPage: blank }))
@@ -151,11 +165,23 @@ function Shell({ route }: { route: Route }) {
 
   const clearProgress = useCallback(() => {
     clearLearning(storage)
+    resetRun()
     setReward(undefined)
-    credited.current = ""
     lastStored.current = emptyProgress()
     setLearning(lastStored.current)
-  }, [storage])
+  }, [resetRun, storage])
+
+  const previousLang = useRef(lang)
+  useEffect(() => {
+    if (previousLang.current === lang) return
+    previousLang.current = lang
+    clearRun(storage)
+    setRun(null)
+  }, [lang, storage])
+
+  useEffect(() => {
+    if (run && run.lang === lang) saveRun(storage, run)
+  }, [lang, run, storage])
 
   // Opens what the practice address asks for once the bank is ready: a new
   // today's five, or one document for a mark or a linked id.
@@ -180,13 +206,26 @@ function Shell({ route }: { route: Route }) {
       setSingle({ key, seq: sequence.current, item })
       return
     }
+    const day = localDay(new Date())
     if (run && run.lang === lang && run.index < run.items.length) return
     sequence.current += 1
+    const saved = !opening.current && resumeRun(storage, lang, bank.items)
+    if (saved) {
+      setRun({
+        ...saved,
+        id: sequence.current,
+        lang,
+        before: langProgress,
+        resumedPassIndex: saved.results[saved.index]?.passed ? saved.index : undefined,
+      })
+      return
+    }
     const items = pickTodayFive(bank.items, langProgress)
     if (items[0] && opening.current) items[0] = { ...items[0], openingKey: opening.current }
     opening.current = undefined
     setRun({
       id: sequence.current,
+      day,
       lang,
       items,
       index: 0,
@@ -194,11 +233,10 @@ function Shell({ route }: { route: Route }) {
       before: langProgress,
     })
     reportUsage("run_start")
-  }, [bank, lang, route, run, single])
+  }, [bank, lang, route, run, single, storage])
 
   const view = practiceView(route, bank, run, single, lang, focusEditor)
   const currentItem = view.status === "ready" ? view.item : null
-  const inRun = route.name === "practice" && !route.doc && !route.mark
 
   const sheet = view.status === "ready" ? view.sheetKey : ""
   const earned =
@@ -279,12 +317,19 @@ function Shell({ route }: { route: Route }) {
     const items = [...run.items]
     items[run.index] = replacement
     sequence.current += 1
-    setRun({ ...run, id: sequence.current, items })
+    const results = [...run.results]
+    results[run.index] = undefined
+    setRun({ ...run, id: sequence.current, items, results, resumedPassIndex: undefined })
   }, [bank, currentItem, inRun, lang, run])
 
   const startRun = useCallback((key?: string) => {
     opening.current = key
-    setRun(null)
+    setRun((current) => {
+      if (key || !current || current.index >= current.items.length) return null
+      if (!current.results[current.index]?.passed) return current
+      // The editor unmounted on the way home. Offer Next just as on reload.
+      return { ...current, resumedPassIndex: current.index }
+    })
     navigate({ name: "practice" })
   }, [])
 
