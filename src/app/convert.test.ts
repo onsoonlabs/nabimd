@@ -25,6 +25,17 @@ it("keeps the first number of an ordered list in both clipboard formats", () => 
   expect(formatted("- Draft", t).html).toContain("<ul>")
 })
 
+it.each([
+  ["- Fruit\n  - Apple\n  - Pear\n- Bread", "• Fruit\n    • Apple\n    • Pear\n• Bread"],
+  ["- Fruit\n  - Apple\n    - Gala", "• Fruit\n    • Apple\n        • Gala"],
+  ["5. Fruit\n   - Apple\n6. Bread", "5. Fruit\n    • Apple\n6. Bread"],
+  ["- [x] Fruit\n  - [ ] Apple", "• ☑ Fruit\n    • ☐ Apple"],
+  ["- First\n\n  Second", "• First\n    Second"],
+  ["- Code\n\n  ~~~\n  one\n\n    two\n  ~~~", "• Code\n    one\n\n      two"],
+])("indents nonempty continuation lines in plain text for %s", (source, expected) => {
+  expect(formatted(source, t).plain).toBe(expected)
+})
+
 it("resolves references from nested blocks in document order in both formats", () => {
   const { plain, html } = formatted(
     "[Docs][ref] and [Help][faq]\n\n> [ref]: https://example.com/docs\n\n" +
