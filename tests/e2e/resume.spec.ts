@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test"
-import { currentProblemId, passCurrent, useLanguage } from "./support/practice"
+import {
+  check,
+  currentProblemId,
+  passCurrent,
+  readDraft,
+  replaceDraft,
+  targetById,
+  useLanguage,
+} from "./support/practice"
 
 const key = "nabimd.run.v1"
 
@@ -45,6 +53,35 @@ test("reload keeps the sheet and passes without storing answers", async ({ page 
   }
   await expect(page.locator('[data-testid="done-cards"] > li')).toHaveCount(5)
   expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull()
+})
+
+test("checking and advancing after midnight keep the open set until reload", async ({ page }) => {
+  const { ids } = JSON.parse((await page.evaluate((k) => localStorage.getItem(k), key))!)
+  const answer = targetById.get(ids[1])!
+  await replaceDraft(page, answer)
+  await page.clock.setFixedTime(await page.evaluate(() => new Date().setHours(24, 0, 1, 0)))
+
+  await check(page)
+  await expect(page.getByTestId("rd-bar")).toHaveAttribute("data-tone", "pass")
+  await expect(page.getByTestId("run-progress")).toContainText("2/5")
+  expect(await currentProblemId(page)).toBe(ids[1])
+  expect(await readDraft(page)).toBe(answer)
+
+  await page.getByTestId("next").click()
+  await expect(page.getByTestId("run-progress")).toContainText("3/5")
+  expect(await currentProblemId(page)).toBe(ids[2])
+
+  await passCurrent(page)
+  await page.getByRole("link", { name: "Nabi Markdown 홈" }).click()
+  await page.getByTestId("start-run").click()
+  await expect(page.getByTestId("run-progress")).toContainText("3/5")
+  expect(await currentProblemId(page)).toBe(ids[2])
+  await page.getByTestId("next").click()
+  await expect(page.getByTestId("run-progress")).toContainText("4/5")
+  expect(await currentProblemId(page)).toBe(ids[3])
+
+  await page.reload()
+  await expect(page.getByTestId("run-progress")).toContainText("1/5", { timeout: 30000 })
 })
 
 for (const scenario of ["expired", "broken", "language", "clear"]) {

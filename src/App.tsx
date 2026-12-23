@@ -201,7 +201,7 @@ function Shell({ route }: { route: Route }) {
       return
     }
     const day = localDay(new Date())
-    if (run && run.lang === lang && run.day === day && run.index < run.items.length) return
+    if (run && run.lang === lang && run.index < run.items.length) return
     sequence.current += 1
     const saved = !opening.current && resumeRun(storage, lang, bank.items)
     if (saved) {
@@ -313,7 +313,14 @@ function Shell({ route }: { route: Route }) {
 
   const startRun = useCallback((key?: string) => {
     opening.current = key
-    setRun(null)
+    setRun((current) => {
+      if (key || !current || current.index >= current.items.length) return null
+      if (!current.results[current.index]?.passed) return current
+      // The editor unmounted on the way home. Offer Next just as on reload.
+      const results = [...current.results]
+      results[current.index] = { passed: true }
+      return { ...current, results }
+    })
     navigate({ name: "practice" })
   }, [])
 
