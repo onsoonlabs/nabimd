@@ -5,11 +5,11 @@ import type { Translate } from "../i18n/text"
 class ConversionError extends Error {}
 
 function tableCell(cell: string) {
-  const escapeText = (text: string) => text.replace(/[\\|`*_[\]~<>&]/g, "\\$&")
+  const escapeText = (text: string) => text.replace(/[\\|`*_[\]~<>&!]/g, "\\$&")
   // Angle brackets preserve URLs even for IPv6 hosts. An explicit destination decodes the
   // escaped table separator while keeping a literal pipe in the URL.
   return cell
-    .replace(/https?:\/\/[^\s<>"\\]+|[\\|`*_[\]~<>&]/gi, (part) => {
+    .replace(/https?:\/\/[^\s<>"\\]+|[\\|`*_[\]~<>&!]/gi, (part) => {
       if (part.length === 1) return escapeText(part)
       if (!part.includes("|")) return `<${part}>`
       const destination = part.replace(/[|&]/g, "\\$&")

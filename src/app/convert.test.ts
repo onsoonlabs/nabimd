@@ -70,11 +70,12 @@ it.each([
   "https://example.com/한글_(문서)?x=1&y=2",
   "http://example.com/가|나_(문서)?x=1&y=2",
 ])("round-trips a table link without changing the destination: %s", (url) => {
-  const { source } = tableSource('말\t주소\n"안녕" 인사\t참고 ' + url, true, t)
+  const { source } = tableSource('말\t주소\n"안녕" 인사\t참고 !' + url, true, t)
   const table = parseMarkdownSource(source).children[0]
   if (table?.type !== "table") throw new Error(source)
   const row = table.children[1]!
   expect(row.children).toHaveLength(2)
   expect(row.children[0]?.children[0]).toMatchObject({ type: "text", value: '"안녕" 인사' })
+  expect(row.children[1]?.children[0]).toMatchObject({ type: "text", value: "참고 !" })
   expect(row.children[1]?.children[1]).toMatchObject({ type: "link", url })
 })
