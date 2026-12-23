@@ -37,14 +37,14 @@ Check (⌘↩ or Ctrl+↩).
   mark to practise it, or start **today's five**: five documents that favour
   marks you have not tried, ending on a summary of what you wrote.
 - **Two languages.** The Korean screen uses 120 Korean documents written for
-  this release. The English screen uses the 316 English Level 1 documents of
-  the earlier app. Each language's documents load as their own chunk.
+  this release. The English screen offers 316 documents across five levels,
+  including 148 at Level 1. Each language's documents load as their own chunk.
 - **Stays in this browser.** Progress is saved in this browser only, with no
   account, and Settings can clear it. Visit statistics run only after you
   agree in the cookie banner. The full list of what is stored is in
   [SECURITY.md](SECURITY.md#scope).
 
-![The home page: a headline, the "today's five" button and the map of twelve marks, three of them tried](docs/design/2026-11-redesign/readme/home-ko-1280x800.png)
+![Korean home page with a heading puzzle on the open book, today’s five and the one-minute test](docs/design/2026-11-redesign/readme/home-ko-1280x800.png)
 
 ## Run locally
 
@@ -62,7 +62,8 @@ scenarios. [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 
 Progress, the language and your consent choice stay in the browser's
 `localStorage`; the document you are writing is not stored or sent. Optional
-notes from the summary are stored on the server for at most 90 days. Builds
+feedback is kept for up to 90 days. Approved messages on the public board
+remain visible there. Builds
 configured with a Sentry DSN send filtered error reports to Sentry. See the
 [security and data notice](SECURITY.md#scope) and the
 [monitoring details](docs/production-health-monitoring.md).

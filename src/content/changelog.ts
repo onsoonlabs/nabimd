@@ -13,6 +13,15 @@ export type ChangelogEntry = {
 export const changelogEntries: Readonly<Record<Lang, readonly ChangelogEntry[]>> = {
   ko: [
     {
+      date: "2026년 12월",
+      title: "마크다운을 한 칸씩 연습한다",
+      items: [
+        "기호 단추로 빈칸을 채운다. 틀리면 다음에 고칠 기호가 단추에 표시된다.",
+        "1분 테스트로 다섯 문제를 풀고, 기호 사전에서 예시를 보고 바로 연습한다.",
+        "변환기로 시트의 셀을 마크다운 표로 옮긴다. 나비 도감에서 얻은 나비와 연습한 날을 본다.",
+      ],
+    },
+    {
       date: "2026년 11월",
       title: "Level 1을 새로 지었다",
       items: [
@@ -42,6 +51,15 @@ export const changelogEntries: Readonly<Record<Lang, readonly ChangelogEntry[]>>
     },
   ],
   en: [
+    {
+      date: "December 2026",
+      title: "Practise Markdown one tile at a time",
+      items: [
+        "Fill the tiles with the keypad. After a miss, the keypad highlights the next edit.",
+        "Try five puzzles in one minute or start a practice exercise from an example in the guide.",
+        "Turn spreadsheet cells into Markdown tables in the converter. See your butterflies and practice days in the collection.",
+      ],
+    },
     {
       date: "November 2026",
       title: "Level 1, rebuilt",
