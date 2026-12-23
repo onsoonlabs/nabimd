@@ -4,6 +4,34 @@ import type { Translate } from "../i18n/text"
 
 class ConversionError extends Error {}
 
+function tableCell(cell: string) {
+  const escapeText = (text: string) => text.replace(/[\\|`*_[\]~<>&!]/g, "\\$&")
+  // Angle brackets preserve URLs even for IPv6 hosts. An explicit destination decodes the
+  // escaped table separator while keeping a literal pipe in the URL.
+  return cell
+    .replace(/https?:\/\/[^\s<>"\\]+|[\\|`*_[\]~<>&!]/gi, (part) => {
+      if (part.length === 1) return escapeText(part)
+      // Keep sentence punctuation outside the link, but retain parentheses in the URL.
+      let depth = 0
+      let end = 0
+      for (let i = 0; i < part.length; i++) {
+        const char = part[i]!
+        if (char === "(") depth++
+        if (char === ")") {
+          if (!depth) continue
+          depth--
+        }
+        if (!/[.,!?:;*_~']/.test(char)) end = i + 1
+      }
+      const url = part.slice(0, end)
+      const suffix = escapeText(part.slice(end))
+      if (!url.includes("|")) return `<${url}>${suffix}`
+      const destination = url.replace(/[|&]/g, "\\$&")
+      return `[${escapeText(url)}](<${destination}>)${suffix}`
+    })
+    .replace(/^ +| +$/g, (s) => "&#32;".repeat(s.length))
+}
+
 export function tableSource(input: string, header: boolean, t: Translate) {
   const lines = input.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n")
   const rows: string[][] = []
@@ -11,15 +39,12 @@ export function tableSource(input: string, header: boolean, t: Translate) {
   for (const line of lines) {
     const row: string[] = []
     for (const raw of line.split("\t")) {
-      if (raw.startsWith('"') && !/^"(?:[^"]|"")*"$/.test(raw)) {
+      const quoted = /^"(?:[^"]|"")*"(?!")/.exec(raw)?.[0]
+      if (raw.startsWith('"') && !quoted) {
         throw new ConversionError(t("convert.cell", { row: rows.length + 1, col: row.length + 1 }))
       }
-      const cell = raw.startsWith('"') ? raw.slice(1, -1).replaceAll('""', '"') : raw
-      row.push(
-        cell
-          .replace(/[\\|`*_[\]~<>&]/g, "\\$&")
-          .replace(/^ +| +$/g, (s) => "&#32;".repeat(s.length)),
-      )
+      const cell = quoted === raw ? raw.slice(1, -1).replaceAll('""', '"') : raw
+      row.push(tableCell(cell))
     }
     rows.push(row)
     width = Math.max(width, row.length)

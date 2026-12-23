@@ -1,4 +1,5 @@
 import { expect, it } from "vitest"
+import { parseMarkdownSource } from "../markdown/parser"
 import { translator } from "../i18n/text"
 import { convert, formatted, tableSource } from "./convert"
 
@@ -12,6 +13,7 @@ it("keeps trailing cells, escapes separators and quotes, and pads ragged rows", 
 })
 it("explains unsupported cells and large inputs without truncation", () => {
   expect(convert('a\tb\n1\t"two\nlines"', true, true, t).error).toContain("row 2, column 2")
+  expect(convert('A\tB\n1\t"say ""hello\nworld"""', true, true, t).error).toContain("row 2, column 2")
   expect(convert("A".repeat(100001), false, true, t).error).toBe(t("convert.limit"))
   expect(convert("a\t".repeat(10000), true, true, t).error).toBe(t("convert.limit"))
 })
@@ -60,4 +62,39 @@ it("generates only inert text and formatted tags, never active HTML or remote re
   expect(plain).toContain("A link (https://example.com) alt")
   expect(html).toContain("<strong>A</strong>")
   expect(html).not.toMatch(/<img|<a |<script|example.com\/image/)
+})
+
+it.each([
+  "https://[::1]/~~old~~/docs",
+  "https://docs.google.com/spreadsheets/d/1a_B-c_d/edit?x=1&y=2",
+  "https://example.com/한글_(문서)?x=1&y=2",
+  "http://example.com/가|나_(문서)?x=1&y=2",
+])("round-trips a table link without changing the destination: %s", (url) => {
+  const { source } = tableSource('말\t주소\n"안녕" 인사\t참고 !' + url, true, t)
+  const table = parseMarkdownSource(source).children[0]
+  if (table?.type !== "table") throw new Error(source)
+  const row = table.children[1]!
+  expect(row.children).toHaveLength(2)
+  expect(row.children[0]?.children[0]).toMatchObject({ type: "text", value: '"안녕" 인사' })
+  expect(row.children[1]?.children[0]).toMatchObject({ type: "text", value: "참고 !" })
+  expect(row.children[1]?.children[1]).toMatchObject({ type: "link", url })
+})
+
+it.each([
+  ["", "https://example.com/docs", ", 참고"],
+  ["(", "https://example.com/a", ")"],
+  ["(", "https://example.com/한글_(문서)", ")."],
+  ["", "https://example.com/a|b", ", 참고"],
+  ["", "https://example.com/a|b_(문서)", "?!"],
+  ["", "https://example.com/a", ".,!?:;*_~'\""],
+  ["", "https://[::1]/~~old", "~~"],
+])("keeps prose punctuation outside %s%s%s", (prefix, url, suffix) => {
+  const { source } = tableSource("URL\n" + prefix + url + suffix, true, t)
+  const table = parseMarkdownSource(source).children[0]
+  if (table?.type !== "table") throw new Error(source)
+  expect(table.children[1]?.children[0]?.children).toMatchObject([
+    ...(prefix ? [{ type: "text", value: prefix }] : []),
+    { type: "link", url, children: [{ type: "text", value: url }] },
+    { type: "text", value: suffix },
+  ])
 })
