@@ -145,8 +145,9 @@ export function formatted(source: string, t: Translate) {
         return tag(node.ordered ? "ol" : "ul", children("\n"))
       case "listItem": {
         const tick = node.checked == null ? "" : node.checked ? "☑ " : "☐ "
+        if (rich) return tag("li", tick + children())
         const bullet = start != null ? start + index + ". " : "• "
-        return tag("li", (rich ? "" : bullet) + tick + children("\n"))
+        return bullet + tick + children("\n").replace(/\n(?=.)/g, "\n    ")
       }
       case "table":
         return tag("table", children("\n"))
