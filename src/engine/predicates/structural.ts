@@ -282,7 +282,9 @@ function listShapePasses(
         inRange(list.children.length, check.minItems, check.maxItems) &&
         // A missing space or a literal bullet folds the next item into prose.
         (ordered || !list.children.some((item) => item.children.some((block) =>
-          block.type === "paragraph" && /\n[ \t]*(?:[-+*]\p{L}|•[ \t])/u.test(sourceForNode(block, context.source)),
+          block.type === "paragraph" && block.children.some((inline) =>
+            inline.type === "text" && /\n[ \t]*(?:[-+*]\p{L}|•[ \t])/u.test(sourceForNode(inline, context.source)),
+          ),
         ))) &&
         (!check.requireNonemptyItems ||
           list.children.every(listItemHasContent)) &&

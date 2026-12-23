@@ -40,6 +40,7 @@ const bulletListProblem: GradableProblem = {
 describe("unordered-list predicates", () => {
   it.each([
     "- One\n- Two\n- Three",
+    "- Crayons\n  *additional detail*\n- Paper\n- Glue",
     "* New words\n* More words\n* Last words",
     "+ misspeled\n+ WORDS\n+ anything",
     "> - One\n> - Two\n> - Three",
