@@ -6,12 +6,12 @@ class ConversionError extends Error {}
 
 function tableCell(cell: string) {
   const escapeText = (text: string) => text.replace(/[\\|`*_[\]~<>&]/g, "\\$&")
-  // GFM autolinks retain backslashes. An explicit destination decodes the
+  // Angle brackets preserve URLs even for IPv6 hosts. An explicit destination decodes the
   // escaped table separator while keeping a literal pipe in the URL.
   return cell
     .replace(/https?:\/\/[^\s<>"\\]+|[\\|`*_[\]~<>&]/gi, (part) => {
       if (part.length === 1) return escapeText(part)
-      if (!part.includes("|")) return part
+      if (!part.includes("|")) return `<${part}>`
       const destination = part.replace(/[|&]/g, "\\$&")
       return `[${escapeText(part)}](<${destination}>)`
     })
@@ -25,7 +25,7 @@ export function tableSource(input: string, header: boolean, t: Translate) {
   for (const line of lines) {
     const row: string[] = []
     for (const raw of line.split("\t")) {
-      const quoted = /^"(?:[^"]|"")*"/.exec(raw)?.[0]
+      const quoted = /^"(?:[^"]|"")*"(?!")/.exec(raw)?.[0]
       if (raw.startsWith('"') && !quoted) {
         throw new ConversionError(t("convert.cell", { row: rows.length + 1, col: row.length + 1 }))
       }

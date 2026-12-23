@@ -13,6 +13,7 @@ it("keeps trailing cells, escapes separators and quotes, and pads ragged rows", 
 })
 it("explains unsupported cells and large inputs without truncation", () => {
   expect(convert('a\tb\n1\t"two\nlines"', true, true, t).error).toContain("row 2, column 2")
+  expect(convert('A\tB\n1\t"say ""hello\nworld"""', true, true, t).error).toContain("row 2, column 2")
   expect(convert("A".repeat(100001), false, true, t).error).toBe(t("convert.limit"))
   expect(convert("a\t".repeat(10000), true, true, t).error).toBe(t("convert.limit"))
 })
@@ -64,6 +65,7 @@ it("generates only inert text and formatted tags, never active HTML or remote re
 })
 
 it.each([
+  "https://[::1]/~~old~~",
   "https://docs.google.com/spreadsheets/d/1a_B-c_d/edit?x=1&y=2",
   "https://example.com/한글_(문서)?x=1&y=2",
   "http://example.com/가|나_(문서)?x=1&y=2",
