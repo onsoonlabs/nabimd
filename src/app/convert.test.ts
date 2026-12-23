@@ -65,7 +65,7 @@ it("generates only inert text and formatted tags, never active HTML or remote re
 })
 
 it.each([
-  "https://[::1]/~~old~~",
+  "https://[::1]/~~old~~/docs",
   "https://docs.google.com/spreadsheets/d/1a_B-c_d/edit?x=1&y=2",
   "https://example.com/한글_(문서)?x=1&y=2",
   "http://example.com/가|나_(문서)?x=1&y=2",
@@ -81,19 +81,20 @@ it.each([
 })
 
 it.each([
-  ["https://example.com/a", "."],
-  ["https://example.com/a", ","],
-  ["https://example.com/a", "!"],
-  ["https://example.com/a", ")"],
-  ["https://example.com/a_(b)", ")."],
-  ["https://example.com/a|b_(문서)", "?!"],
-])("keeps prose punctuation outside %s%s", (url, suffix) => {
-  const { source } = tableSource("URL\n(" + url + suffix, true, t)
+  ["", "https://example.com/docs", ", 참고"],
+  ["(", "https://example.com/a", ")"],
+  ["(", "https://example.com/한글_(문서)", ")."],
+  ["", "https://example.com/a|b", ", 참고"],
+  ["", "https://example.com/a|b_(문서)", "?!"],
+  ["", "https://example.com/a", ".,!?:;*_~'\""],
+  ["", "https://[::1]/~~old", "~~"],
+])("keeps prose punctuation outside %s%s%s", (prefix, url, suffix) => {
+  const { source } = tableSource("URL\n" + prefix + url + suffix, true, t)
   const table = parseMarkdownSource(source).children[0]
   if (table?.type !== "table") throw new Error(source)
   expect(table.children[1]?.children[0]?.children).toMatchObject([
-    { type: "text", value: "(" },
-    { type: "link", url },
+    ...(prefix ? [{ type: "text", value: prefix }] : []),
+    { type: "link", url, children: [{ type: "text", value: url }] },
     { type: "text", value: suffix },
   ])
 })

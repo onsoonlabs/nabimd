@@ -21,7 +21,7 @@ function tableCell(cell: string) {
           if (!depth) continue
           depth--
         }
-        if (!/[.,!?:;']/.test(char)) end = i + 1
+        if (!/[.,!?:;*_~']/.test(char)) end = i + 1
       }
       const url = part.slice(0, end)
       const suffix = escapeText(part.slice(end))
