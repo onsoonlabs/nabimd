@@ -14,9 +14,9 @@ body:
     attributes:
       label: Where in the app
       description: >
-        Quote the instruction sentence shown on screen, plus the level —
-        e.g. `Level 2 — "Link the library hours page…"`. That sentence is how
-        we find the exact exercise.
+        Tell us the screen language and page. For practice, include the
+        document title or the doc= part of the address, if present
+        (for example, Korean, doc=ko-heading-weekly-meeting).
     validations:
       required: true
   - type: textarea
