@@ -123,7 +123,7 @@
     "@codemirror/view": "6.44.2",
     "@sentry/browser": "10.78.0",
     "lucide-react": "^1.25.0",
-    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-from-markdown": "2.0.3",
     "mdast-util-gfm": "3.1.0",
     "micromark-extension-gfm": "3.0.0",
     "react": "19.3.1",

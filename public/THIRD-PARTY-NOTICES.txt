@@ -1598,7 +1598,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ================================================================================
 Package: mdast-util-from-markdown
-Version: 2.1.0
+Version: 2.0.3
 SPDX license: MIT
 Copyright / author: Copyright (c) Titus Wormer <tituswormer@gmail.com>
 License file(s): license
