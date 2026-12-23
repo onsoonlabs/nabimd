@@ -1,4 +1,5 @@
 import { expect, it } from "vitest"
+import { parseMarkdownSource } from "../markdown/parser"
 import { translator } from "../i18n/text"
 import { convert, formatted, tableSource } from "./convert"
 
@@ -60,4 +61,18 @@ it("generates only inert text and formatted tags, never active HTML or remote re
   expect(plain).toContain("A link (https://example.com) alt")
   expect(html).toContain("<strong>A</strong>")
   expect(html).not.toMatch(/<img|<a |<script|example.com\/image/)
+})
+
+it.each([
+  "https://docs.google.com/spreadsheets/d/1a_B-c_d/edit?x=1&y=2",
+  "https://example.com/한글_(문서)?x=1&y=2",
+  "http://example.com/가|나_(문서)?x=1&y=2",
+])("round-trips a table link without changing the destination: %s", (url) => {
+  const { source } = tableSource('말\t주소\n"안녕" 인사\t참고 ' + url, true, t)
+  const table = parseMarkdownSource(source).children[0]
+  if (table?.type !== "table") throw new Error(source)
+  const row = table.children[1]!
+  expect(row.children).toHaveLength(2)
+  expect(row.children[0]?.children[0]).toMatchObject({ type: "text", value: '"안녕" 인사' })
+  expect(row.children[1]?.children[1]).toMatchObject({ type: "link", url })
 })

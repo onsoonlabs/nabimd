@@ -4,6 +4,20 @@ import type { Translate } from "../i18n/text"
 
 class ConversionError extends Error {}
 
+function tableCell(cell: string) {
+  const escapeText = (text: string) => text.replace(/[\\|`*_[\]~<>&]/g, "\\$&")
+  // GFM autolinks retain backslashes. An explicit destination decodes the
+  // escaped table separator while keeping a literal pipe in the URL.
+  return cell
+    .replace(/https?:\/\/[^\s<>"\\]+|[\\|`*_[\]~<>&]/gi, (part) => {
+      if (part.length === 1) return escapeText(part)
+      if (!part.includes("|")) return part
+      const destination = part.replace(/[|&]/g, "\\$&")
+      return `[${escapeText(part)}](<${destination}>)`
+    })
+    .replace(/^ +| +$/g, (s) => "&#32;".repeat(s.length))
+}
+
 export function tableSource(input: string, header: boolean, t: Translate) {
   const lines = input.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n")
   const rows: string[][] = []
@@ -11,15 +25,12 @@ export function tableSource(input: string, header: boolean, t: Translate) {
   for (const line of lines) {
     const row: string[] = []
     for (const raw of line.split("\t")) {
-      if (raw.startsWith('"') && !/^"(?:[^"]|"")*"$/.test(raw)) {
+      const quoted = /^"(?:[^"]|"")*"/.exec(raw)?.[0]
+      if (raw.startsWith('"') && !quoted) {
         throw new ConversionError(t("convert.cell", { row: rows.length + 1, col: row.length + 1 }))
       }
-      const cell = raw.startsWith('"') ? raw.slice(1, -1).replaceAll('""', '"') : raw
-      row.push(
-        cell
-          .replace(/[\\|`*_[\]~<>&]/g, "\\$&")
-          .replace(/^ +| +$/g, (s) => "&#32;".repeat(s.length)),
-      )
+      const cell = quoted === raw ? raw.slice(1, -1).replaceAll('""', '"') : raw
+      row.push(tableCell(cell))
     }
     rows.push(row)
     width = Math.max(width, row.length)
