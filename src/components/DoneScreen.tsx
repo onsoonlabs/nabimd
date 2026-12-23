@@ -13,7 +13,7 @@ import { CarveForm, CarvedBoard } from "./CarvedLines"
 
 export type DoneSummary = {
   items: readonly PracticeItem[]
-  results: readonly (SheetResult | undefined)[]
+  results: readonly (SheetResult | { passed: true } | undefined)[]
   /** Progress when the bundle started, to show what changed on the map. */
   before: LangProgress
 }
@@ -81,7 +81,9 @@ export function DoneScreen({
         return result?.passed ? [{ item, result }] : []
       })
     : []
-  const firstTry = written.filter(({ result }) => result.retriesBefore === 0).length
+  const firstTry = written.every(({ result }) => "source" in result)
+    ? written.filter(({ result }) => "retriesBefore" in result && result.retriesBefore === 0).length
+    : 0
   const changes = summary ? changedMarks(summary.before, progress) : null
   const names = (marks: readonly MarkId[]) =>
     marks.map((mark) => t(markNameKey(mark))).join(t("mark.separator"))
@@ -135,8 +137,12 @@ export function DoneScreen({
       {written.length > 0 ? <CarveForm onCarve={carve} /> : null}
       {written.length > 0 ? (
         <ul className="rd-done__cards" data-testid="done-cards">
-          {written.map(({ item, result }, index) => (
+          {written.map(({ item, result }, index) => "source" in result ? (
             <SummaryCard item={item} key={`${index}-${item.problem.id}`} source={result.source} />
+          ) : (
+            <li className="rd-done__card" key={item.problem.id}>
+              <h3 className="rd-panel__title">{item.problem.title}</h3>
+            </li>
           ))}
         </ul>
       ) : null}

@@ -304,7 +304,7 @@ export const ko = {
   "consent.choose": "항목 고르기",
   "consent.need": "필수",
   "consent.needNote":
-    "언어(onsoon-lang), 진도·도감·학습일(nabimd.learning.v1), 이 선택(nabimd.consent.v1), 소리 설정(nabimd.sound-muted), 내가 새긴 한마디(nabimd.signatures.v1)를 저장한다. 끌 수 없다.",
+    "언어(onsoon-lang), 진도·도감·학습일(nabimd.learning.v1), 오늘의 다섯 장 문서 ID·현재 번호·통과 여부(nabimd.run.v1), 이 선택(nabimd.consent.v1), 소리 설정(nabimd.sound-muted), 내가 새긴 한마디(nabimd.signatures.v1)를 저장한다. 연습에 쓴 글은 저장하지 않는다. 끌 수 없다.",
   "consent.stats": "방문 통계",
   "consent.statsNote":
     "나라, 유입 경로, 화면별 방문 수를 합계로 센다. Cloudflare Web Analytics를 쓴다.",

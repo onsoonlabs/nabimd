@@ -27,6 +27,8 @@ import {
   saveLearning,
   type StoredLearning,
 } from "./progress/learningStore"
+import { localDay } from "./progress/collection"
+import { clearRun, resumeRun, saveRun } from "./progress/runStore"
 import { playFeedbackSound } from "./sound/feedbackSound"
 import { reportUsage } from "./usage/reportUsage"
 import "./styles/tokens.css"
@@ -35,11 +37,12 @@ import "./styles/workbook.css"
 
 /** Today's five in progress. `index === items.length` means finished. */
 type Run = {
+  day: string
   id: number
   lang: Lang
   items: PracticeItem[]
   index: number
-  results: (SheetResult | undefined)[]
+  results: (SheetResult | { passed: true } | undefined)[]
   /** Progress when the bundle started; the summary shows what changed. */
   before: LangProgress
 }
@@ -86,10 +89,12 @@ function practiceView(
   if (!run || !item) {
     return run && run.items.length === 0 ? { status: "empty" } : { status: "loading" }
   }
+  const result = run.results[run.index]
   return {
     status: "ready",
     item,
     sheetKey: `run-${run.id}-${run.index}-${item.problem.id}`,
+    resumedPass: result?.passed && !("source" in result),
     position: { current: run.index + 1, total: run.items.length },
     isLast: run.index === run.items.length - 1,
     focusEditor,
@@ -151,11 +156,26 @@ function Shell({ route }: { route: Route }) {
 
   const clearProgress = useCallback(() => {
     clearLearning(storage)
+    clearRun(storage)
+    setRun(null)
+    if (route.name === "practice" && !route.mark && !route.doc) navigate({ name: "home" })
     setReward(undefined)
     credited.current = ""
     lastStored.current = emptyProgress()
     setLearning(lastStored.current)
-  }, [storage])
+  }, [route, storage])
+
+  const previousLang = useRef(lang)
+  useEffect(() => {
+    if (previousLang.current === lang) return
+    previousLang.current = lang
+    clearRun(storage)
+    setRun(null)
+  }, [lang, storage])
+
+  useEffect(() => {
+    if (run && run.lang === lang) saveRun(storage, run)
+  }, [lang, run, storage])
 
   // Opens what the practice address asks for once the bank is ready: a new
   // today's five, or one document for a mark or a linked id.
@@ -180,13 +200,20 @@ function Shell({ route }: { route: Route }) {
       setSingle({ key, seq: sequence.current, item })
       return
     }
-    if (run && run.lang === lang && run.index < run.items.length) return
+    const day = localDay(new Date())
+    if (run && run.lang === lang && run.day === day && run.index < run.items.length) return
     sequence.current += 1
+    const saved = !opening.current && resumeRun(storage, lang, bank.items)
+    if (saved) {
+      setRun({ ...saved, id: sequence.current, lang, before: langProgress })
+      return
+    }
     const items = pickTodayFive(bank.items, langProgress)
     if (items[0] && opening.current) items[0] = { ...items[0], openingKey: opening.current }
     opening.current = undefined
     setRun({
       id: sequence.current,
+      day,
       lang,
       items,
       index: 0,
@@ -194,7 +221,7 @@ function Shell({ route }: { route: Route }) {
       before: langProgress,
     })
     reportUsage("run_start")
-  }, [bank, lang, route, run, single])
+  }, [bank, lang, route, run, single, storage])
 
   const view = practiceView(route, bank, run, single, lang, focusEditor)
   const currentItem = view.status === "ready" ? view.item : null
@@ -279,7 +306,9 @@ function Shell({ route }: { route: Route }) {
     const items = [...run.items]
     items[run.index] = replacement
     sequence.current += 1
-    setRun({ ...run, id: sequence.current, items })
+    const results = [...run.results]
+    results[run.index] = undefined
+    setRun({ ...run, id: sequence.current, items, results })
   }, [bank, currentItem, inRun, lang, run])
 
   const startRun = useCallback((key?: string) => {

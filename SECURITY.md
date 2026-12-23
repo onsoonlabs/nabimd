@@ -33,6 +33,7 @@ windows), progress lives in memory for the visit instead.
 |---|---|---|
 | `onsoon-lang` | Screen language, `ko` or `en`. Shared with the Onsoon Labs hub on the same site | When you switch language |
 | `nabimd.learning.v1` | Per language and per mark: tries, passes and the time of the last try; the ids of recent documents; whether new documents start blank, unlocked butterfly IDs, up to 100 distinct passed document keys and local practice dates | After each check; cleared by Settings → Clear progress |
+| `nabimd.run.v1` | Five document IDs, current position and pass flags for the local day and language | Updated during practice. Cleared on completion, language change or clearing progress. Starts fresh the next day |
 | `nabimd.consent.v1` | Your choice in the cookie settings: visit statistics on or off | When you choose in the banner or in Cookie settings |
 | `nabimd.sound-muted` | Whether sound effects are off | When you turn sound on or off |
 | `nabimd.signatures.v1` | Up to 10 lines you carved on the board (id, initials, line, time), so you see them before they are checked | When you carve a line |
@@ -128,6 +129,7 @@ security@overwater.app)으로 알려주세요. 1인 유지보수 프로젝트라
 |---|---|---|
 | `onsoon-lang` | 화면 언어(`ko` 또는 `en`). 같은 사이트의 Onsoon Labs 허브와 함께 씁니다 | 언어를 바꿀 때 |
 | `nabimd.learning.v1` | 언어별·기호별 시도 수, 통과 수, 마지막 시도 시각, 최근 문서 id, 빈 종이 설정, 얻은 나비 ID, 통과한 서로 다른 문서 키 최대 100개, 학습한 현지 날짜 | 확인할 때마다. 설정 → 진도 지우기로 지웁니다 |
+| `nabimd.run.v1` | 현지 날짜와 언어에 맞는 오늘의 다섯 장 문서 ID, 현재 번호, 각 장의 통과 여부 | 연습 중에 갱신합니다. 완료하거나 언어를 바꾸거나 진도를 지우면 삭제합니다. 다음 날에는 새로 시작합니다 |
 | `nabimd.consent.v1` | 쿠키 설정에서 고른 것(방문 통계 켬·끔) | 배너나 쿠키 설정에서 고를 때 |
 | `nabimd.sound-muted` | 효과음을 껐는지 | 소리를 켜거나 끌 때 |
 | `nabimd.signatures.v1` | 보드에 새긴 한마디 최대 10개(id, 이니셜, 한마디, 시각). 검사 전에도 본인에게 보이게 합니다 | 한마디를 새길 때 |

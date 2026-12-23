@@ -301,7 +301,7 @@ export const en: Readonly<Record<TextKey, string>> = {
   "consent.choose": "Options",
   "consent.need": "Necessary",
   "consent.needNote":
-    "Stores your language (onsoon-lang), progress, collection and practice days (nabimd.learning.v1), this choice (nabimd.consent.v1) sound setting (nabimd.sound-muted) and the lines you carved (nabimd.signatures.v1). Always on.",
+    "Stores your language (onsoon-lang), progress, collection and practice days (nabimd.learning.v1), today’s five document IDs, position and passes (nabimd.run.v1), this choice (nabimd.consent.v1), sound setting (nabimd.sound-muted) and the lines you carved (nabimd.signatures.v1). Practice text is never saved. Always on.",
   "consent.stats": "Visitor statistics",
   "consent.statsNote":
     "Counts countries, referrers and screen views in aggregate, using Cloudflare Web Analytics.",

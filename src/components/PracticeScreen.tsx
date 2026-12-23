@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from "react"
+import { markNameKey } from "../app/marks"
 import type { PracticeItem } from "../app/practiceItem"
 import type { SheetResult } from "../app/practiceSheet"
 import { navigate, routeHref } from "../app/routes"
@@ -17,6 +18,7 @@ export type PracticeView =
       sheetKey: string
       /** Today's five only: which document of how many. */
       position?: { current: number; total: number }
+      resumedPass?: boolean
       isLast: boolean
       /** Focus the editor on open (the learner advanced by keyboard). */
       focusEditor: boolean
@@ -101,7 +103,28 @@ export function PracticeScreen({
           </>
         ) : null}
       </nav>
-      {view.status === "ready" ? (
+      {view.status === "ready" && view.resumedPass ? (
+        <section className="rd-instruction-block">
+          <div className="rd-instruction-block__text">
+            <h1 className="puzzle-title">{view.item.problem.title}</h1>
+            <p className="puzzle-lead">
+              {t("verdict.pass", {
+                marks: view.item.marks.map((m) => t(markNameKey(m))).join(t("mark.separator")),
+              })}
+            </p>
+            <div className="rd-done__actions">
+              <button
+                className="rd-btn rd-btn--primary rd-btn--large"
+                type="button"
+                data-testid="next"
+                onClick={(event) => onNext(event.detail === 0)}
+              >
+                {view.isLast ? t("bar.finish") : t("bar.next")}
+              </button>
+            </div>
+          </div>
+        </section>
+      ) : view.status === "ready" ? (
         <PracticeSheetView
           reward={reward}
           blankPage={blankPage}
