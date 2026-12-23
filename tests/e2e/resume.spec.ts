@@ -55,6 +55,43 @@ test("reload keeps the sheet and passes without storing answers", async ({ page 
   expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull()
 })
 
+test("returning home after a pass keeps all five answers and first tries", async ({ page }) => {
+  const { ids } = JSON.parse((await page.evaluate((k) => localStorage.getItem(k), key))!)
+  await passCurrent(page)
+  await page.getByRole("link", { name: "Nabi Markdown 홈" }).click()
+  await page.getByTestId("start-run").click()
+  await expect(page.getByTestId("run-progress")).toContainText("2/5")
+  await page.getByTestId("next").click()
+  for (const n of [3, 4, 5]) {
+    await expect(page.getByTestId("run-progress")).toContainText(n + "/5")
+    await passCurrent(page)
+    await page.getByTestId("next").click()
+  }
+  await expect(page.getByTestId("done-cards").locator(".rd-done__source > code")).toHaveText(
+    ids.map((id: string) => targetById.get(id)!),
+  )
+  await expect(page.getByTestId("done-facts")).toContainText("한 번에 통과한 장: 5장")
+})
+
+test("another tab can save progress and then clear the open set", async ({ page, context }) => {
+  const id = await currentProblemId(page)
+  const other = await context.newPage()
+  await other.goto("./practice")
+  await expect(other.getByTestId("run-progress")).toContainText("2/5", { timeout: 30000 })
+  await passCurrent(other)
+  await expect(page.getByTestId("run-progress")).toContainText("2/5")
+  expect(await currentProblemId(page)).toBe(id)
+
+  await other.getByTestId("settings").click()
+  await other.getByTestId("clear-progress").click()
+  await other.getByTestId("clear-progress-confirm").click()
+  await expect(page).toHaveURL(/\/$/)
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull()
+  await page.reload()
+  await page.getByTestId("start-run").click()
+  await expect(page.getByTestId("run-progress")).toContainText("1/5", { timeout: 30000 })
+})
+
 test("checking and advancing after midnight keep the open set until reload", async ({ page }) => {
   const { ids } = JSON.parse((await page.evaluate((k) => localStorage.getItem(k), key))!)
   const answer = targetById.get(ids[1])!
