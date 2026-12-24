@@ -479,6 +479,46 @@ describe("Cloudflare worker", () => {
     expect(bind).toHaveBeenCalledWith(1_800_000_000)
   })
 
+  it.each([
+    ["feedback deletion", 0, "feedback_cleanup_failed", 2],
+    ["pending list", 1, "signature_retry_list_failed", 0],
+    ["first update", 2, "signature_retry_update_failed", 2],
+    ["rejected deletion", 4, "signature_cleanup_failed", 2],
+  ] as const)("continues daily work after a failed %s", async (_, before, event, checks) => {
+    const rows = [
+      { id: "first-id", initials: "XYZ", message: "private line" },
+      { id: "second-id", initials: "ABC", message: "another line" },
+    ]
+    const { env, run, prepare, bind, aiRun } = createEnv({ rows })
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    for (let i = 0; i < before; i++) run.mockResolvedValueOnce({})
+    run.mockRejectedValueOnce(new Error("database unavailable"))
+
+    await expect(worker.scheduled({} as ScheduledController, env)).rejects.toThrow("database unavailable")
+
+    expect(aiRun).toHaveBeenCalledTimes(checks)
+    if (checks) expect(bind).toHaveBeenCalledWith("approved", expect.any(Number), "second-id")
+    expect(prepare).toHaveBeenCalledWith(expect.stringContaining("DELETE FROM signatures"))
+    expect(run).toHaveBeenCalledTimes(3 + checks)
+    expect(log.mock.calls).toEqual([[JSON.stringify({ event, error: "database unavailable" })]])
+  })
+
+  it("reports daily model failures without logging the line and still counts the attempt", async () => {
+    const { env, bind } = createEnv({
+      rows: [{ id: "first-id", initials: "XYZ", message: "private line" }],
+      modelAnswer: new Error("AI unavailable: XYZ private line first-id"),
+    })
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    await expect(worker.scheduled({} as ScheduledController, env)).rejects.toThrow("AI unavailable")
+
+    expect(bind).toHaveBeenCalledWith(null, expect.any(Number), "first-id")
+    expect(log.mock.calls).toEqual([[JSON.stringify({
+      event: "signature_moderation_failed",
+      error: "AI unavailable: [redacted] [redacted] [redacted]",
+    })]])
+  })
+
   it("fails scheduled retention when the feedback table is unavailable", async () => {
     const { env } = createEnv({
       databaseError: new Error("no such table: learner_feedback"),

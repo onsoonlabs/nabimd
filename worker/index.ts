@@ -1,5 +1,7 @@
 import {
   listApproved,
+  logFailure,
+  type SignaturePayload,
   moderate,
   parseSignaturePayload,
   storeSignature,
@@ -419,11 +421,22 @@ export default {
     env: WorkerEnv,
   ): Promise<void> {
     const now = Math.floor(Date.now() / 1_000)
-    await env.NABIMD_DB.prepare(
-      "DELETE FROM learner_feedback WHERE expires_at <= ?",
-    )
-      .bind(now)
-      .run()
-    await tidyBoard(env, now)
+    let firstFailure: Error | undefined
+    function report(event: string, error: unknown, line?: SignaturePayload) {
+      const message = logFailure(event, error, line)
+      firstFailure ??= new Error(message)
+    }
+
+    try {
+      await env.NABIMD_DB.prepare(
+        "DELETE FROM learner_feedback WHERE expires_at <= ?",
+      )
+        .bind(now)
+        .run()
+    } catch (error) {
+      report("feedback_cleanup_failed", error)
+    }
+    await tidyBoard(env, now, report)
+    if (firstFailure) throw firstFailure
   },
 } satisfies ExportedHandler<WorkerEnv>
