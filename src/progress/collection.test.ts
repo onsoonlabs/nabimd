@@ -45,6 +45,14 @@ it("keeps the streak through today, restarts after a missed day, and uses local 
   expect(streak(["2024-02-29", "2024-03-01"], new Date(2024, 2, 1))).toBe(2)
 })
 
+it("moves a repeated pass to the end of the book", () => {
+  let p = emptyProgress()
+  for (const problemId of ["a", "b", "a"]) {
+    p = recordCheck(p, "en", { problemId, marks: ["heading"], passed: true, at: 1 })
+  }
+  expect(p.collection?.docs).toEqual(["en:b", "en:a"])
+})
+
 it("deduplicates mixed passes, days and rewards, caps the book at 100 distinct documents", () => {
   let p = emptyProgress()
   for (let i = 0; i < 102; i++) {
@@ -60,6 +68,7 @@ it("deduplicates mixed passes, days and rewards, caps the book at 100 distinct d
     if (i === 99) expect(p.collection?.ids).toContain("black")
   }
   expect(p.collection?.docs).toHaveLength(100)
+  expect(p.collection?.docs).toEqual(Array.from({ length: 100 }, (_, i) => `en:${i + 2}`))
   expect(p.collection?.days).toHaveLength(7)
   expect(p.collection?.ids).toEqual(["sprout", "yellow", "morpho", "tiger", "black"])
 })

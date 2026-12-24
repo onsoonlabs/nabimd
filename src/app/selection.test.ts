@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { NormalizedProblem } from "../content/types"
-import { emptyLangProgress, type LangProgress } from "../progress/learning"
+import { emptyLangProgress, emptyProgress, recordCheck, type LangProgress } from "../progress/learning"
+import { parseLearning } from "../progress/learningStore"
 import type { MarkId } from "./marks"
 import type { PracticeItem } from "./practiceItem"
 import { englishItems } from "./bankEn"
@@ -44,6 +45,78 @@ function triedAll(except: MarkId[] = []): LangProgress {
     ),
   }
 }
+
+describe("passed documents", () => {
+  const progress = {
+    ...emptyLangProgress(),
+    passedDocs: ["en:heading-1", "ko:heading-2", "en:mixed-heading-list", "ko:mixed-quote-code"],
+  }
+
+  it("opens today's five with the unpassed document of the same mark", () => {
+    expect(pickTodayFive(bank, progress, () => 0)[0]?.problem.id).toBe("heading-2")
+  })
+
+  it("prefers the unpassed document in mark practice", () => {
+    expect(pickForMark(bank, "heading", progress, [], () => 0)?.problem.id).toBe("heading-2")
+  })
+
+  it("prefers the unpassed mixed document", () => {
+    const choice = pickMixed(bank, [], progress, { avoidIds: [] }, () => 0)
+    expect(choice?.problem.id).toBe("mixed-quote-code")
+  })
+
+  it("avoids recent documents when all have passed", () => {
+    const all = { ...progress, passedDocs: ["en:heading-1", "en:heading-2"], recentIds: ["heading-1"] }
+    expect(pickForMark(bank, "heading", all, [], () => 0)?.problem.id).toBe("heading-2")
+  })
+
+  it("chooses the oldest pass even when every candidate is recent", () => {
+    const passedDocs = ["en:heading-2", "en:heading-1"]
+    for (const recentIds of [[], ["heading-2", "heading-1"]]) {
+      const state = { ...progress, passedDocs, recentIds }
+      expect(pickForMark(bank, "heading", state, [], () => 0)?.problem.id).toBe("heading-2")
+    }
+  })
+
+  it("keeps the same five marks when only headings remain unpassed", () => {
+    const state = triedAll()
+    const passedDocs = bank.filter((entry) => entry.mixed || entry.marks[0] !== "heading")
+      .map(({ problem }) => `en:${problem.id}`)
+    const original = pickTodayFive(bank, state, seeded(1))
+    const run = pickTodayFive(bank, { ...state, passedDocs }, seeded(1))
+    expect(run).toHaveLength(RUN_SIZE)
+    expect(run.map((entry) => entry.marks)).toEqual(original.map((entry) => entry.marks))
+  })
+
+  it("opens five sheets with damaged collection data", () => {
+    for (const docs of [{}, [null, "bad id", "xx:heading-1"]]) {
+      const saved = parseLearning(JSON.stringify({ ...emptyProgress(), collection: { docs } }))
+      const state = { ...saved.en, passedDocs: saved.collection?.docs }
+      expect(pickTodayFive(bank, state, seeded(1))).toHaveLength(RUN_SIZE)
+    }
+  })
+
+  it.each([
+    ["ko", koreanItems()],
+    ["en", englishItems()],
+  ] as const)("passes fourteen daily bundles without repeats (%s)", (lang, items) => {
+    for (const seed of [1, 2, 3]) {
+      const random = seeded(seed)
+      let learning = emptyProgress()
+      for (let day = 1; day <= 14; day++) {
+        const state = { ...learning[lang], passedDocs: learning.collection?.docs }
+        const run = pickTodayFive(items, state, random)
+        expect(run).toHaveLength(RUN_SIZE)
+        for (const { problem, marks } of run) {
+          learning = recordCheck(learning, lang, {
+            problemId: problem.id, marks, passed: true, at: Date.UTC(2026, 0, day),
+          })
+        }
+        expect(learning.collection?.docs).toHaveLength(day * RUN_SIZE)
+      }
+    }
+  })
+})
 
 describe("pickTodayFive", () => {
   it("keeps the original draw for a fixed seed", () => {
