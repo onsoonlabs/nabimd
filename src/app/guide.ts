@@ -23,6 +23,33 @@ export const symbols: Record<MarkId, string> = {
   "task-list": "- [ ]",
 }
 
+const MORE_MARKS = [
+  { id: "line-break", symbols: ["\\", "··"] },
+  { id: "strikethrough", symbols: ["~~"] },
+  { id: "nested-list", symbols: ["-"] },
+  { id: "divider", symbols: ["---"] },
+  { id: "literal", symbols: ["\\\\", "\\*", "\\#", "\\_", "\\[", "\\]"] },
+] as const
+
+export function moreGuideEntries(lang: Lang, filter = "") {
+  const t = guideText(lang)
+  return MORE_MARKS.filter(({ id, symbols }) =>
+    [...symbols, ko[`guide.${id}`], en[`guide.${id}`], ko[`alias.${id}`], en[`alias.${id}`]]
+      .some((term) => term.toLowerCase().includes(filter)),
+  ).map(({ id }) => {
+    const source = t(`source.${id}`)
+    const examples = id === "line-break"
+      ? [
+          { label: t("guide.enter"), source },
+          { label: t("guide.backslash"), source: source.replace("\n", "\\\n") },
+          { label: t("guide.spaces"), source: source.replace("\n", "  \n") },
+          { label: t("guide.paragraphs"), source: source.replace("\n", "\n\n") },
+        ]
+      : [{ label: undefined, source }]
+    return { id, name: t(`guide.${id}`), role: t(`role.${id}`), examples }
+  })
+}
+
 function particleTip(mark: "bold" | "italic") {
   const stars = symbols[mark]
   const word = `${stars}오늘${stars}은`

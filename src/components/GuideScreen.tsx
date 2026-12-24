@@ -1,11 +1,59 @@
-import { useState } from "react"
-import { guideEntry, symbols } from "../app/guide"
+import { useState, type ReactNode } from "react"
+import { guideEntry, moreGuideEntries, symbols } from "../app/guide"
 import { MARKS, markNameKey, type MarkId } from "../app/marks"
 import { navigate, routeHref } from "../app/routes"
 import { useText } from "../i18n/useText"
 import { CopyButton } from "./CopyButton"
 import { RenderedDocumentBody } from "./RenderedDocument"
 import { useRenderLabels } from "./useRenderLabels"
+
+function ExamplePair({ source, spaces, children }: {
+  source: string
+  spaces?: boolean
+  children?: ReactNode
+}) {
+  const labels = useRenderLabels()
+  return (
+    <div className="pair">
+      <div>
+        <pre>
+          {spaces
+            ? source.replaceAll(" ", "·").replaceAll("\n", "↵\n")
+            : source.split(/( {2})(?=\n)/).map((part, i) =>
+                part === "  " ? <span className="guide-spaces" key={i}>{part}</span> : part,
+              )}
+        </pre>
+        <div className="actions">
+          <CopyButton value={source} />
+          {children}
+        </div>
+      </div>
+      <div className="rd-doc">
+        <RenderedDocumentBody labels={labels} source={source} />
+      </div>
+    </div>
+  )
+}
+
+function MoreMark({ entry }: { entry: ReturnType<typeof moreGuideEntries>[number] }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details className="entry" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{entry.name}</summary>
+      {open && (
+        <>
+          <p>{entry.role}</p>
+          {entry.examples.map(({ label, source }) => (
+            <div key={source}>
+              {label && <strong>{label}</strong>}
+              <ExamplePair source={source} />
+            </div>
+          ))}
+        </>
+      )}
+    </details>
+  )
+}
 
 export function GuideScreen({ mark, embedded = false }: { mark?: MarkId; embedded?: boolean }) {
   const { lang, t } = useText()
@@ -24,6 +72,7 @@ export function GuideScreen({ mark, embedded = false }: { mark?: MarkId; embedde
       ...(id === "image" ? ["!["] : id === "task-list" ? ["[x]", "[ ]"] : []),
     ].some((s) => s.toLowerCase().includes(filter)),
   )
+  const more = moreGuideEntries(lang, filter)
   const entry = current && guideEntry(lang, current)
   const tip = entry?.particle
   return (
@@ -40,23 +89,12 @@ export function GuideScreen({ mark, embedded = false }: { mark?: MarkId; embedde
         <article className="entry">
           <h2>{entry.name}</h2>
           <p>{entry.role}</p>
-          <div className="pair">
-            <div>
-              <pre>
-                {spaces ? entry.source.replaceAll(" ", "·").replaceAll("\n", "↵\n") : entry.source}
-              </pre>
-              <div className="actions">
-                <CopyButton key={current} value={entry.source} />
-                <label>
-                  <input type="checkbox" checked={spaces} onChange={() => toggle(!spaces)} />{" "}
-                  {t("guide.space")}
-                </label>
-              </div>
-            </div>
-            <div className="rd-doc">
-              <RenderedDocumentBody labels={labels} source={entry.source} />
-            </div>
-          </div>
+          <ExamplePair key={current} source={entry.source} spaces={spaces}>
+            <label>
+              <input type="checkbox" checked={spaces} onChange={() => toggle(!spaces)} />{" "}
+              {t("guide.space")}
+            </label>
+          </ExamplePair>
           <h3>{t("guide.error")}</h3>
           <p>{entry.mistake}</p>
           {tip && (
@@ -114,7 +152,14 @@ export function GuideScreen({ mark, embedded = false }: { mark?: MarkId; embedde
           </a>
         ))}
       </div>
-      {!found.length && <p role="status">{t("guide.none")}</p>}
+      {more.length > 0 && (
+        <section className="guide-more">
+          <h2>{t("guide.more")}</h2>
+          <p>{t("guide.reference")}</p>
+          {more.map((item) => <MoreMark key={item.id} entry={item} />)}
+        </section>
+      )}
+      {!found.length && !more.length && <p role="status">{t("guide.none")}</p>}
     </section>
   )
 }
