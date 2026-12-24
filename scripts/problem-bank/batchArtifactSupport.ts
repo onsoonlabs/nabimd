@@ -1,6 +1,9 @@
 import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import { lstatSync, readFileSync, realpathSync } from "node:fs"
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises"
 import { resolve } from "node:path"
+import type { Code, Nodes } from "mdast"
 import { normalizeProblem } from "../../src/content/normalizeProblem"
 import type {
   NormalizedProblem,
@@ -9,6 +12,7 @@ import type {
 } from "../../src/content/types"
 import { validateProblemBank } from "../../src/content/validateProblemBank"
 import { evaluateProblem } from "../../src/engine/evaluateProblem"
+import { parseMarkdownSource } from "../../src/markdown/parser"
 import {
   buildReviewManifest,
   buildTracker,
@@ -36,6 +40,9 @@ const REVIEWED_HEAD_PATTERN = /^[0-9a-f]{40}$/
 // reviewedHead. Earlier batches predate the fields and are not required to backfill them
 // — see issue #170.
 const PROVENANCE_MIN_SEQUENCE = 23
+const PR_COMMENT_MIN_SEQUENCE = 28
+const PR_COMMENT_URL = /^https:\/\/github\.com\/onsoonlabs\/nabimd\/pull\/[1-9]\d*#issuecomment-([1-9]\d*)$/
+const PR_SOURCE_KEYS = ["kind", "url", "snapshot", "sha256", "model", "runId"]
 
 const fixtureRoleMap = {
   canonical: "canonical",
@@ -148,10 +155,6 @@ function withoutDigest(value: JsonRecord, field: string) {
   return Object.fromEntries(Object.entries(value).filter(([key]) => key !== field))
 }
 
-function requiresProvenance(sequence: unknown) {
-  return typeof sequence === "number" && sequence >= PROVENANCE_MIN_SEQUENCE
-}
-
 // True when reviewedHead is reachable from HEAD — the normal state whether a batch is
 // still under review or has been published but not yet squash-merged (both live on the
 // reviewed branch until merge). See provenanceErrors below for what happens when it is
@@ -225,6 +228,78 @@ function evidenceOnMain({
   return { present: false, error: null }
 }
 
+function commentJsonBlock(body: string) {
+  const blocks: Code[] = []
+  function visit(node: Nodes) {
+    if (node.type === "code" && node.lang === "json") blocks.push(node)
+    if ("children" in node) node.children.forEach(visit)
+  }
+  visit(parseMarkdownSource(body))
+  const [block] = blocks
+  if (blocks.length !== 1 || !block?.position) return null
+  const fence = body.slice(block.position.start.offset, block.position.end.offset)
+  if (!/^```json[ \t]*\r?\n/.test(fence) || !/\n *```[ \t]*$/.test(fence)) return null
+  return block.value
+}
+
+// PR snapshots bind content more strictly than Buzz, but identity is weaker.
+// One GitHub account posts all comments unsigned. Model and run IDs are self-reported,
+// and this check cannot prove that a model ran.
+function commentSourceError(
+  record: JsonRecord,
+  role: "review" | "editorial",
+  batchDir: string,
+) {
+  const source = record.source
+  if (
+    !source || typeof source !== "object" || Array.isArray(source) ||
+    Object.keys(source).length !== PR_SOURCE_KEYS.length ||
+    !PR_SOURCE_KEYS.every((key) => Object.hasOwn(source, key))
+  ) {
+    return `source keys must be exactly ${PR_SOURCE_KEYS.join(", ")}`
+  }
+  const { kind, url, snapshot, sha256: hash, model, runId } = source as JsonRecord
+  if (kind !== "github-pr-comment") return "source.kind must be github-pr-comment"
+  const commentId = typeof url === "string" && PR_COMMENT_URL.exec(url)?.[1]
+  if (!commentId) return "source.url must identify an onsoonlabs/nabimd PR comment"
+  if (snapshot !== `sources/${commentId}.md`) return "source.snapshot must match the comment ID"
+  if (typeof model !== "string" || !/^(claude|gpt)-\S+$/.test(model)) {
+    return "source.model must name a claude- or gpt- model"
+  }
+  const runKey = `${role}RunId`
+  if (typeof runId !== "string" || !runId.trim() || runId !== record[runKey]) {
+    return `source.runId must be non-empty and match ${runKey}`
+  }
+
+  let bytes: Buffer
+  try {
+    const path = resolve(batchDir, snapshot)
+    if (realpathSync(path) !== path || !lstatSync(path).isFile()) {
+      return "source.snapshot must be a regular file without symlinks"
+    }
+    bytes = readFileSync(path)
+  } catch {
+    return "source.snapshot cannot be read"
+  }
+  if (createHash("sha256").update(bytes).digest("hex") !== hash) {
+    return "source.sha256 does not match snapshot bytes"
+  }
+  try {
+    const block = commentJsonBlock(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+    if (block === null) return "source.snapshot must contain exactly one json block"
+    const { source: _source, [`${role}Digest`]: _digest, ...payload } = record
+    if (
+      Object.hasOwn(payload, "model") ||
+      canonicalJson(JSON.parse(block)) !== canonicalJson({ ...payload, model })
+    ) {
+      return "source.snapshot does not match the record and model"
+    }
+  } catch {
+    return "source.snapshot must contain valid UTF-8 and JSON"
+  }
+  return null
+}
+
 // Checks sourceBuzzEventId format (64-char hex) and reviewedHead format (40-char hex)
 // plus reachability: reviewedHead must be an ancestor of HEAD, UNLESS this repo has
 // already squash-merged the batch into origin/main (single-parent commits only,
@@ -243,17 +318,30 @@ export function provenanceErrors({
   label,
   repositoryRoot,
   batchPath,
+  sequence,
+  role,
 }: {
   record: JsonRecord
   label: string
   repositoryRoot: string
   batchPath: string
+  sequence: number
+  role: "review" | "editorial"
 }) {
   const errors: string[] = []
+  const hasSource = Object.hasOwn(record, "source")
+  if (sequence < PROVENANCE_MIN_SEQUENCE && !hasSource) return errors
   const mergedEvidence = evidenceOnMain({ repositoryRoot, batchPath, record })
   if (mergedEvidence.error) errors.push(`${label} ${mergedEvidence.error}`)
   const sourceBuzzEventId = record.sourceBuzzEventId
-  if (
+  if (Object.hasOwn(record, "sourceBuzzEventId") === hasSource) {
+    errors.push(`${label} requires exactly one of sourceBuzzEventId and source`)
+  } else if (hasSource) {
+    const error = sequence >= PR_COMMENT_MIN_SEQUENCE
+      ? commentSourceError(record, role, resolve(repositoryRoot, batchPath))
+      : `source is only allowed from sequence ${PR_COMMENT_MIN_SEQUENCE}`
+    if (error) errors.push(`${label} ${error}`)
+  } else if (
     typeof sourceBuzzEventId !== "string" ||
     !SOURCE_BUZZ_EVENT_ID_PATTERN.test(sourceBuzzEventId)
   ) {
@@ -740,13 +828,50 @@ export function reviewVerdictErrors(
   return errors
 }
 
+function batchSourceErrors(reviews: JsonRecord[], editorial?: JsonRecord | null) {
+  const errors: string[] = []
+  const commentReviews = reviews.filter((review) => Object.hasOwn(review, "source"))
+  if (commentReviews.length > 0) {
+    if (commentReviews.length !== reviews.length) {
+      errors.push("Reviews must use the same source kind")
+    }
+    const providers = new Set(commentReviews.map((review) => {
+      const model = (review.source as JsonRecord)?.model
+      return typeof model === "string" ? model.split("-", 1)[0] : undefined
+    }))
+    if (!providers.has("claude") || !providers.has("gpt")) {
+      errors.push("PR comment reviews require both Claude and GPT")
+    }
+  }
+  // Each PR runId must match its record, so compare record IDs across both transports.
+  if (
+    typeof editorial?.editorialRunId === "string" &&
+    reviews.some((review) => review.reviewRunId === editorial.editorialRunId)
+  ) {
+    errors.push(`Duplicate source.runId: ${editorial.editorialRunId}`)
+  }
+  const records = editorial ? [...reviews, editorial] : reviews
+  for (const key of ["url", "sha256"]) {
+    const seen = new Set<string>()
+    for (const record of records) {
+      const value = (record.source as JsonRecord)?.[key]
+      if (typeof value !== "string") continue
+      if (seen.has(value)) errors.push(`Duplicate source.${key}: ${value}`)
+      seen.add(value)
+    }
+  }
+  return errors
+}
+
 function validateCommittedReviews({
   computed,
   reviews,
+  editorial,
   batchPath,
 }: {
   computed: Awaited<ReturnType<typeof buildAuthoredBatchArtifacts>>
   reviews: JsonRecord[]
+  editorial?: JsonRecord | null
   batchPath: string
 }) {
   const errors: string[] = []
@@ -760,16 +885,16 @@ function validateCommittedReviews({
   for (const review of reviews) {
     const reviewerId = review.reviewerId
     errors.push(...reviewIdentityAndScopeErrors(computed, review, seen))
-    if (requiresProvenance(computed.normalized.sequence)) {
-      errors.push(
-        ...provenanceErrors({
-          record: review,
-          label: `Review ${String(reviewerId ?? "<unknown>")}`,
-          repositoryRoot: computed.repositoryRoot,
-          batchPath,
-        }),
-      )
-    }
+    errors.push(
+      ...provenanceErrors({
+        record: review,
+        label: `Review ${String(reviewerId ?? "<unknown>")}`,
+        repositoryRoot: computed.repositoryRoot,
+        batchPath,
+        sequence: computed.normalized.sequence,
+        role: "review",
+      }),
+    )
 
     const verdicts = Array.isArray(review.verdicts)
       ? (review.verdicts as JsonRecord[])
@@ -781,6 +906,9 @@ function validateCommittedReviews({
       }
     }
     errors.push(...reviewVerdictErrors(computed, reviewerId, verdicts))
+  }
+  if (computed.normalized.sequence >= PROVENANCE_MIN_SEQUENCE) {
+    errors.push(...batchSourceErrors(reviews, editorial))
   }
   return errors
 }
@@ -849,6 +977,7 @@ export function buildAuthoredBatchPublication({
     ...validateCommittedReviews({
       computed,
       reviews: committed.reviews,
+      editorial: committed.editorial,
       batchPath,
     }),
   ]
@@ -868,16 +997,16 @@ export function buildAuthoredBatchPublication({
     ) {
       errors.push("Editorial actor must differ from every reviewer")
     }
-    if (requiresProvenance(computed.normalized.sequence)) {
-      errors.push(
-        ...provenanceErrors({
-          record: committed.editorial,
-          label: "Editorial",
-          repositoryRoot: computed.repositoryRoot,
-          batchPath,
-        }),
-      )
-    }
+    errors.push(
+      ...provenanceErrors({
+        record: committed.editorial,
+        label: "Editorial",
+        repositoryRoot: computed.repositoryRoot,
+        batchPath,
+        sequence: computed.normalized.sequence,
+        role: "editorial",
+      }),
+    )
   }
 
   for (const review of committed.reviews) {

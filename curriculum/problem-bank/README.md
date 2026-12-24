@@ -81,6 +81,26 @@ runs that state-aware check. Authors use the explicitly named `prepare` or
 alias from later trying to rewrite whichever reviewed batch happened to be
 latest when the alias was committed.
 
+## PR comment evidence
+
+From sequence 28, reviews may use GitHub PR comments. Use one source kind
+for all reviews and include at least one Claude and one GPT review when using
+comments. A separate editor can follow the same steps after the reviews are sealed.
+
+1. Post each result as a separate comment on the batch PR. Use one code block
+   opened with ```` ```json ```` for the full record, including `reviewedHead` and,
+   for editorial, `reviewDigests`. Omit `source`, `sourceBuzzEventId` and the record's own
+   `reviewDigest` or `editorialDigest`. Add the actual `model` name to the block.
+2. Download the comment body and save its exact UTF-8 bytes as
+   `sources/<comment-id>.md` in the batch. Preserve line endings and the final
+   newline, if any. Compute SHA-256 over that file.
+3. In the record, move `model` into `source` and set its other fields to
+   `kind: "github-pr-comment"`, the full `url`
+   (`https://github.com/onsoonlabs/nabimd/pull/<pr>#issuecomment-<comment-id>`),
+   the relative `snapshot` path, lowercase hex `sha256`, and `runId` matching
+   `reviewRunId` or `editorialRunId`. Use a distinct URL, hash and run ID for
+   each record. Seal the record with `source` included.
+
 ## Artifact map
 
 - `generation-prompt.md` — exact generation request;
