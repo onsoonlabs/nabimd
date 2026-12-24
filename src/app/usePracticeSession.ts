@@ -1,0 +1,233 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+import type { Lang, TextKey } from "../i18n/text"
+import { type LangProgress, recordCheck } from "../progress/learning"
+import {
+  createLearningStore,
+  LEARNING_STORAGE_KEY,
+  resolveLearningStorage,
+} from "../progress/learningStore"
+import { localDay } from "../progress/collection"
+import { createRunStore } from "../progress/runStore"
+import { playFeedbackSound } from "../sound/feedbackSound"
+import { reportUsage } from "../usage/reportUsage"
+import type { MarkId } from "./marks"
+import * as session from "./practiceSession"
+import type { SheetResult } from "./practiceSheet"
+import { navigate, type Route } from "./routes"
+import { pickForMark, pickMixed, pickTodayFive } from "./selection"
+import type { BankState } from "./useBank"
+
+export function usePracticeSession(route: Route, bank: BankState, lang: Lang) {
+  const opening = useRef<string | undefined>(undefined)
+  const credited = useRef("")
+  const [reward, setReward] = useState<{ sheet: string; from: number }>()
+  const [storage] = useState(resolveLearningStorage)
+  const [runStore] = useState(() => createRunStore(storage))
+  const [learningStore] = useState(() => createLearningStore(storage))
+  const [learning, setLearning] = useState(learningStore.current)
+  const progress = learning
+  const blankPage = learning.blankPage === true
+  const [run, setRun] = useState<session.Run | null>(null)
+  const [runSaveFailed, setRunSaveFailed] = useState(false)
+  // History can revisit /done while a different set is in progress.
+  const [completed, setCompleted] = useState<{ run: session.Run; after: LangProgress } | null>(null)
+  const [single, setSingle] = useState<session.Single | null>(null)
+  // Set when the learner advanced from the editor by keyboard, so the next
+  // document's editor takes focus and typing carries on.
+  const [focusEditor, setFocusEditor] = useState(false)
+  const sequence = useRef(0)
+  const progressRef = useRef(progress)
+  progressRef.current = progress
+
+  const target = session.practiceTarget(route)
+  const inRun = target === "run"
+  const resetRun = useCallback(() => {
+    setRun(null)
+    setCompleted(null)
+    if (inRun) navigate({ name: "home" })
+  }, [inRun])
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== LEARNING_STORAGE_KEY && event.key !== null) return
+      const next = learningStore.sync()
+      if (event.key === null || event.newValue === null) {
+        resetRun()
+        // A delayed deletion can predate the pass on the current single sheet.
+        if (next) credited.current = ""
+      }
+      if (!next) return
+      setReward(undefined)
+      setLearning(next)
+    }
+    window.addEventListener("storage", onStorage)
+    return () => window.removeEventListener("storage", onStorage)
+  }, [learningStore, resetRun])
+
+  const onBlankPageChange = useCallback((blank: boolean) => {
+    const { before, after } = learningStore.update((current) => ({ ...current, blankPage: blank }))
+    if (before !== learning) setReward(undefined)
+    setLearning(after)
+  }, [learning, learningStore])
+
+  const clearProgress = useCallback(() => {
+    const learningCleared = learningStore.clear()
+    const runCleared = runStore.clear()
+    if (runCleared) resetRun()
+    if (learningCleared || runCleared) credited.current = ""
+    if (learningCleared) {
+      setReward(undefined)
+      setLearning(learningStore.current)
+    }
+    return learningCleared && runCleared
+  }, [learningStore, resetRun, runStore])
+
+  const previousLang = useRef(lang)
+  useEffect(() => {
+    if (previousLang.current === lang) return
+    previousLang.current = lang
+    runStore.clear()
+    setRun(null)
+    setCompleted(null)
+  }, [lang, runStore])
+
+  useEffect(() => {
+    setRunSaveFailed(run?.lang === lang && runStore.save(run) === "failed")
+  }, [lang, run, runStore])
+
+  // Opens what the practice address asks for once the bank is ready: a new
+  // today's five, or one document for a mark or a linked id.
+  useEffect(() => {
+    if (!target) {
+      if (single?.key) setSingle({ ...single, key: null })
+      return
+    }
+    if (bank.status !== "ready") return
+    const langProgress = progressRef.current[lang]
+    if (!inRun) {
+      const key = session.singleKey(lang, target)
+      if (single?.key === key) return
+      const linked = target.doc
+        ? bank.items.find((item) => item.problem.id === target.doc)
+        : undefined
+      // A linked id from the other language falls back to its mark, and the
+      // address follows so a reload opens the same mark.
+      const mark = target.mark ?? single?.item?.marks[0]
+      if (target.doc && !linked && mark) {
+        navigate({ name: "practice", mark }, { replace: true })
+        return
+      }
+      const avoid = single?.item ? [single.item.problem.id] : []
+      const item = linked ?? (mark ? pickForMark(bank.items, mark, langProgress, avoid) : null)
+      sequence.current += 1
+      setSingle({ key, seq: sequence.current, item })
+      return
+    }
+    const day = localDay(new Date())
+    if (run && run.lang === lang && run.index < run.items.length) return
+    sequence.current += 1
+    const base = { id: sequence.current, lang, before: langProgress }
+    const saved = runStore.open(lang, bank.items, !!opening.current)
+    if (saved) {
+      setRun({ ...base, ...saved, restored: true })
+      return
+    }
+    const items = pickTodayFive(bank.items, langProgress)
+    if (items[0] && opening.current) items[0] = { ...items[0], openingKey: opening.current }
+    opening.current = undefined
+    setRun({ ...base, day, items, index: 0, results: items.map(() => undefined) })
+    reportUsage("run_start")
+  }, [bank, lang, route, target, inRun, run, single, runStore])
+
+  const view = session.practiceView(route, bank, run, single, lang, focusEditor)
+  const currentItem = view.status === "ready" ? view.item : null
+  const sheet = view.status === "ready" ? view.sheetKey : ""
+  const { collection } = learning
+  const earned = sheet && reward?.sheet === sheet ? collection?.ids.slice(reward.from) : null
+
+  const onChecked = useCallback((result: SheetResult) => {
+    if (!currentItem) return
+    const { problemId, passed } = result
+    playFeedbackSound(passed ? "matched" : "retry")
+    if (credited.current !== sheet) {
+      const check = { problemId, marks: currentItem.marks, passed, at: Date.now() }
+      const { before, after } = learningStore.update((current) => recordCheck(current, lang, check))
+      setLearning(after)
+      if (passed) {
+        credited.current = sheet
+        setReward({ sheet, from: before.collection?.ids.length ?? 0 })
+      }
+    }
+    if (inRun) setRun((current) => current && session.setResult(current, result))
+  }, [currentItem, inRun, lang, learningStore, sheet])
+
+  const pickAnotherSingle = useCallback(() => {
+    if (bank.status !== "ready" || !currentItem || !target || inRun) return
+    const mark = currentItem.marks[0]
+    const item = pickForMark(bank.items, mark, progressRef.current[lang], [currentItem.problem.id])
+    const nextRoute = { name: "practice" as const, mark }
+    if (target.doc) navigate(nextRoute, { replace: true })
+    sequence.current += 1
+    setSingle({ key: session.singleKey(lang, nextRoute), seq: sequence.current, item })
+  }, [bank, currentItem, lang, target, inRun])
+
+  const onNext = useCallback((fromKeyboard: boolean) => {
+    setFocusEditor(fromKeyboard)
+    if (!inRun) return pickAnotherSingle()
+    if (!run) return
+    const { run: advanced, completed } = session.advanceRun(run)
+    setRun(advanced)
+    if (completed) {
+      setCompleted({ run: advanced, after: progressRef.current[run.lang] })
+      reportUsage("run_complete")
+      navigate({ name: "done" })
+    }
+  }, [inRun, pickAnotherSingle, run])
+
+  const onAnother = useCallback(() => {
+    setFocusEditor(false)
+    if (!inRun) return pickAnotherSingle()
+    if (!run || bank.status !== "ready" || !currentItem) return
+    const inRunIds = run.items.map((item) => item.problem.id)
+    const replacement = currentItem.mixed
+      ? pickMixed(
+          bank.items,
+          run.items.slice(0, run.index),
+          progressRef.current[lang],
+          { avoidIds: inRunIds, skippedIds: run.skippedMixedIds },
+        )
+      : pickForMark(bank.items, currentItem.marks[0], progressRef.current[lang], inRunIds)
+    if (!replacement) return
+    sequence.current += 1
+    setRun(session.replaceItem(run, replacement, sequence.current))
+  }, [bank, currentItem, inRun, lang, run])
+
+  const startRun = useCallback((key?: string) => {
+    opening.current = key
+    if (key || !run || run.index >= run.items.length || !runStore.canContinue(run)) {
+      setRun(null)
+    }
+    navigate({ name: "practice" })
+  }, [run, runStore])
+
+  const onPickMark = useCallback((mark: MarkId) => navigate({ name: "practice", mark }), [])
+
+  const saveNotice: TextKey | null = learningStore.isTemporary()
+    ? "book.temporary"
+    : runSaveFailed ? "practice.saveFailed" : null
+
+  return {
+    collection, clearProgress, saveNotice,
+    sheet, earned,
+    home: { progress: progress[lang], onPickMark, onStart: startRun },
+    practice: {
+      view, progress: progress[lang], blankPage,
+      onAnother, onBlankPageChange, onChecked, onNext,
+    },
+    done: {
+      onAgain: () => startRun(),
+      progress: completed?.after ?? progress[lang],
+      summary: completed?.run.lang === lang ? completed.run : null,
+    },
+  }
+}
