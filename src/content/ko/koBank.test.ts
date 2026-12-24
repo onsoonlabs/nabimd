@@ -115,15 +115,28 @@ describe("한국어 문제은행 v1", () => {
 
   it("픽스처 전부가 실엔진에서 기대한 판정을 받는다", () => {
     const byId = new Map(koProblems.map((problem) => [problem.id, problem]))
+    const directFailures = new Set<string>()
     for (const fixture of koFixtures) {
       const evaluation = evaluateProblem(byId.get(fixture.problemId)!, fixture.source)
       expect(evaluation.status, fixture.id).toBe(fixture.expectedStatus)
+      if (fixture.role === "missing" || fixture.role === "malformed") {
+        expect(evaluation.status, fixture.id).toBe("fail")
+      }
       if (evaluation.status === "fail") {
+        if (fixture.exercisesCheckId === evaluation.feedbackId) {
+          directFailures.add(`${fixture.problemId}/${evaluation.feedbackId}`)
+        }
         expect(evaluation.feedbackId, fixture.id).toBe(fixture.expectedFeedbackId)
       } else {
         expect(evaluation.reviewItems.map((item) => item.id), fixture.id).toEqual(
           fixture.expectedReviewIds,
         )
+      }
+    }
+    for (const problem of koProblems) {
+      for (const check of problem.matchChecks) {
+        const key = `${problem.id}/${check.id}`
+        expect(directFailures.has(key), key).toBe(true)
       }
     }
   })
