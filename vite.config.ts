@@ -27,7 +27,23 @@ export default defineConfig({
           next()
         })
       },
-      writeBundle({ dir }) {
+      writeBundle({ dir }, bundle) {
+        // The editor is split from the entry. A direct visit still fetches both
+        // at once instead of finding the editor only after the entry runs.
+        const preloads = (screen: string) => {
+          const files = Object.values(bundle).flatMap((file) =>
+            file.type === "chunk" && file.name === screen ? [file.fileName] : [])
+          if (files.length !== 1) throw new Error(`Expected one ${screen} chunk`)
+          const found = new Set(files)
+          for (const name of found) {
+            const file = bundle[name]
+            if (file?.type === "chunk" && !file.isEntry) file.imports.forEach((next) => found.add(next))
+          }
+          return [...found].filter((name) => {
+            const file = bundle[name]
+            return file?.type === "chunk" && !file.isEntry
+          }).map((name) => `<link rel="modulepreload" crossorigin href="${base}${name}">`).join("")
+        }
         const escape = (s: string) =>
           s
             .replaceAll("&", "&amp;")
@@ -37,6 +53,8 @@ export default defineConfig({
         const root = dir ?? "dist"
         const base = (process.env.NABI_BASE_PATH?.trim() || "/").replace(/\/?$/, "/")
         const shell = readFileSync(root + "/index.html", "utf8")
+        // practice.html answers /practice without a redirect.
+        writeFileSync(root + "/practice.html", shell.replace("</head>", preloads("PracticeScreen") + "</head>"))
         const urls = [`<url><loc>${siteUrl}</loc></url>`]
         const alternates = (ko: string, en: string) =>
           `<xhtml:link rel="alternate" hreflang="ko" href="${ko}"/><xhtml:link rel="alternate" hreflang="en" href="${en}"/>`
@@ -55,7 +73,7 @@ export default defineConfig({
             .replace(/((?:name="description"|property="og:(?:title|description|url|locale|locale:alternate)")\s+content=")[^"]+"/g,
               (_, prefix: string) => prefix + escape(prefix.includes("title") ? page.title : prefix.includes("url") ? page.url : prefix.includes("locale") ? ((lang === "ko") !== prefix.includes("alternate") ? "ko_KR" : "en_US") : page.description) + '"')
             .replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${page.url}">`)
-            .replace("</head>", (isGuide ? `<link rel="alternate" hreflang="ko" href="${siteUrl}guide/"><link rel="alternate" hreflang="en" href="${siteUrl}en/guide/">` : "") + "</head>")
+            .replace("</head>", (isGuide ? `<link rel="alternate" hreflang="ko" href="${siteUrl}guide/"><link rel="alternate" hreflang="en" href="${siteUrl}en/guide/">` : "") + (path === "test" ? preloads("TestScreen") : "") + "</head>")
             .replace('<div id="root"></div>', () => `<div id="root"><main class="page"><h1>${escape(page.name)}</h1><p>${escape(page.description)}</p><nav><a href="${base}">Nabi Markdown</a> · ${links}</nav></main></div>`)
           mkdirSync(root + "/" + path, { recursive: true })
           writeFileSync(root + "/" + path + "/index.html", html)

@@ -10,6 +10,7 @@ import type { TextKey } from "../i18n/ko"
 import { useText } from "../i18n/useText"
 import { type LangProgress, markState } from "../progress/learning"
 import { useCarvedLines } from "../signatures/carvedLines"
+import { LoadFailure } from "./LoadFailure"
 import { CarvedBoard } from "./CarvedLines"
 
 const SOURCE_URL = "https://github.com/onsoonlabs/nabimd"
@@ -212,9 +213,7 @@ export function HomeScreen({
             {t("home.mapHeading")}
           </h2>
           {bank.status === "failed" ? (
-            <p className="rd-note" role="alert">
-              {t("home.loadFailed")}
-            </p>
+            <LoadFailure retry={bank.retry} />
           ) : (
             <MarkMap
               items={ready ? bank.items : null}
