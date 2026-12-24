@@ -1,0 +1,88 @@
+import { undo } from "@codemirror/commands"
+import { EditorView } from "@codemirror/view"
+import { act, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { expect, it } from "vitest"
+import { App } from "../App"
+import { koCardsByMark } from "../content/ko"
+import { LANG_STORAGE_KEY } from "../i18n/text"
+
+const problem = koCardsByMark.list[0]!.problem
+const guidance = "마지막으로 확인한 모습이다. 위의 목표와 비교한다."
+
+async function openSheet(lang = "ko") {
+  const user = userEvent.setup()
+  localStorage.setItem(LANG_STORAGE_KEY, lang)
+  const id = lang === "ko" ? problem.id : "l1-inline-code-blue-value"
+  window.history.replaceState(null, "", `/practice?doc=${id}`)
+  render(<App />)
+  const view = EditorView.findFromDOM(await screen.findByRole("textbox"))!
+  return {
+    view,
+    write(text: string) {
+      act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } }))
+    },
+    click: (id: string) => user.click(screen.getByTestId(id)),
+  }
+}
+
+it("renders only the last check outside live feedback and removes retry guidance on pass", async () => {
+  const { click, write } = await openSheet()
+  await click("blank-page-toggle")
+  write("**private-first**")
+  expect(screen.queryByTestId("rd-mine")).toBeNull()
+  await click("check")
+  const panel = screen.getByRole("region", { name: "내가 쓴 것" })
+  expect(panel.previousElementSibling).toBe(screen.getByTestId("rd-bar"))
+  expect(panel.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull()
+  expect(panel.querySelector("strong")).toHaveTextContent("private-first")
+  expect(panel).toHaveTextContent(guidance)
+  expect(screen.getByTestId("rd-status")).toHaveAttribute("aria-live", "polite")
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i)!
+    expect(key + localStorage.getItem(key)).not.toContain("private-first")
+  }
+
+  write("    private-second")
+  expect(panel.querySelector("strong")).toHaveTextContent("private-first")
+  expect(panel).not.toHaveTextContent("private-second")
+  await click("check")
+  expect(screen.getByTestId("rd-mine").querySelector("pre")).toHaveTextContent("private-second")
+  write(problem.target)
+  await click("check")
+  expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "pass")
+  const passed = screen.getByTestId("rd-mine")
+  expect(within(passed).getByRole("list")).toBeInTheDocument()
+  expect(passed).not.toHaveTextContent(guidance)
+})
+
+it("clears the preview on a fresh draft, an undo, or a whitespace-only check", async () => {
+  const { click, write, view } = await openSheet()
+  await click("check")
+  expect(screen.getByTestId("rd-mine")).toBeInTheDocument()
+  await click("blank-page-toggle")
+  expect(screen.queryByTestId("rd-mine")).toBeNull()
+  write("wrong")
+  await click("check")
+  expect(screen.getByTestId("rd-mine")).toHaveTextContent("wrong")
+  act(() => {
+    expect(undo(view)).toBe(true)
+  })
+  expect(screen.queryByTestId("rd-mine")).toBeNull()
+  write("still wrong")
+  await click("check")
+  write("  \n\t ")
+  expect(screen.getByTestId("rd-mine")).toHaveTextContent("still wrong")
+  await click("check")
+  expect(screen.queryByTestId("rd-mine")).toBeNull()
+})
+
+it("drops the last check when another document opens", async () => {
+  const { click } = await openSheet("en")
+  await click("check")
+  expect(screen.getByRole("region", { name: "What you wrote" })).toHaveTextContent(
+    "This is how your last check renders. Compare it with the goal above.",
+  )
+  await click("another")
+  expect(screen.queryByTestId("rd-mine")).toBeNull()
+})

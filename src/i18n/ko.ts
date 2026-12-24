@@ -213,6 +213,8 @@ export const ko = {
   "practice.slotsRedo": "다시 쓸 자리 {count}",
   "practice.editor": "내 마크다운",
   "practice.mine": "내가 쓴 것",
+  "practice.lastCheck": "마지막으로 확인한 모습이다. 위의 목표와 비교한다.",
+  "practice.expandGoal": "‘{button}’를 누르면 목표 전체가 보인다.",
   "practice.answer": "정답 소스",
   "practice.loading": "문서를 불러오는 중이다.",
   "practice.empty": "이 기호로 쓸 문서가 아직 없다.",

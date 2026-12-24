@@ -420,12 +420,23 @@
   align-self: end;
   min-width: 0;
 }
+.rd-review[data-passed="false"] .rd-bar__status {
+  /* Leave room for the verdict and its padded line number before checking. */
+  display: block;
+  min-height: calc(1lh + var(--s1));
+}
 .rd-practice .puzzle-feedback .rd-bar__status {
   padding: 0;
   margin: 12px 0 0;
   line-height: 1.5;
   font-size: clamp(17px, 1.48vw, 22px);
   color: var(--ink);
+}
+.rd-mine .rd-note {
+  margin: 0 0 var(--s2);
+}
+.rd-mine__expand {
+  display: none;
 }
 .rd-bar__status:not(:empty)::before {
   content: "";
@@ -1137,6 +1148,9 @@ body:has(dialog[open]) {
   .rd-review[data-folded="true"] .rd-doc .rendered-document__body .goal-line {
     margin: 0;
   }
+  .rd-review[data-folded="true"] ~ .rd-mine .rd-mine__expand {
+    display: inline;
+  }
   .rd-review__editor .markdown-source-editor__mount .cm-content {
     min-height: 110px;
     padding: 0;
@@ -1154,6 +1168,9 @@ body:has(dialog[open]) {
   .demo-row i {
     margin: 5px 7px 5px 0;
     font-size: clamp(28px, 8.5vw, 36px);
+  }
+  .rd-review[data-passed="false"] .rd-bar__status {
+    min-height: calc(2lh + var(--s1));
   }
   .rd-practice .puzzle-feedback .rd-bar__status {
     font-size: 16px;
@@ -1393,7 +1410,8 @@ body:has(dialog[open]) {
 .rd-practice .rd-bar--pass .rd-keys {
   display: none;
 }
-.rd-review__target .rd-doc {
+.rd-review__target .rd-doc,
+.rd-mine .rd-doc {
   max-width: 100%;
   overflow-x: auto;
 }

@@ -114,7 +114,7 @@ function Instruction({
   )
 }
 
-function MyRenderPanel({ source }: { source: string }) {
+function MyRenderPanel({ source, retry }: { source: string; retry: boolean }) {
   const { t } = useText()
   const headingId = useId()
   const labels = useRenderLabels()
@@ -123,6 +123,15 @@ function MyRenderPanel({ source }: { source: string }) {
       <h2 className="rd-panel__title" id={headingId}>
         {t("practice.mine")}
       </h2>
+      {retry && (
+        <p className="rd-note">
+          {t("practice.lastCheck")}
+          <span className="rd-mine__expand">
+            {" "}
+            {t("practice.expandGoal", { button: t("puzzle.all") })}
+          </span>
+        </p>
+      )}
       <div className="rd-doc">
         <RenderedDocumentBody labels={labels} source={source} />
       </div>
@@ -255,9 +264,13 @@ function ReviewSheet({
   const bandRef = useRef<HTMLDivElement>(null)
   const { extension, setMarks } = useRowAlignment({ viewRef, sheetRef, targetRef, bandRef })
   const { target } = sheet.item.problem
+  const { clearRetryPreview } = sheet
   const [expanded, setExpanded] = useState(false)
   const [follow] = useState(() =>
     EditorView.updateListener.of((update) => {
+      if (update.docChanged && update.transactions.some((tr) => tr.isUserEvent("undo"))) {
+        clearRetryPreview()
+      }
       if (
         update.selectionSet ||
         update.docChanged ||
@@ -630,7 +643,7 @@ function VerdictBar({
 /**
  * One document on the open workbook, the
  * verdict bar under the whole sheet; on a phone the goal and the editor
- * stack and the bar sticks to the bottom. A pass adds "what you wrote" under
+ * stack and the bar sticks to the bottom. A check adds "what you wrote" under
  * the bar.
  */
 export function PracticeSheetView({
@@ -681,13 +694,14 @@ export function PracticeSheetView({
     return () => setCurrentProblemId(undefined)
   }, [item.problem.id])
 
-  const passedSource = sheet.verdict?.kind === "pass" ? sheet.verdict.source : null
+  const checkedSource = sheet.verdict?.source
+  const retry = sheet.verdict?.kind === "retry"
   const myRender = useMemo(
-    () => (passedSource === null ? null : <MyRenderPanel source={passedSource} />),
-    [passedSource],
+    () => (checkedSource ? <MyRenderPanel source={checkedSource} retry={retry} /> : null),
+    [checkedSource, retry],
   )
 
-  const helping = sheet.verdict?.kind === "retry" && sheet.hintStep === 0
+  const helping = retry && sheet.hintStep === 0
   const help = helping ? cursor?.help : undefined
   const message =
     help?.key === "delete"
