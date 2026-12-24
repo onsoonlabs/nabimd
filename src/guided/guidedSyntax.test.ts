@@ -730,6 +730,21 @@ describe("deriveSyntaxCheckpoints", () => {
     ).toBe("+ Parent\n  * Child")
   })
 
+  it.each([["CRLF", "\r\n"], ["CR", "\r"]])("rebuilds %s sources like their LF form", (_, eol) => {
+    for (const lf of ["# Title\n\n- one\n- two", "Intro\n\n**bold** and *it*\n\n> end"]) {
+      const target = lf.replaceAll("\n", eol)
+      const cards = deriveSyntaxCheckpoints(target, "")
+      const values = Object.fromEntries(cards.map(({ id }) => [id, "* "]))
+      for (let done = 0; done <= cards.length; done += 1) {
+        expect(buildGuidedDraft(target, cards, done)).toBe(buildGuidedDraft(lf, cards, done))
+        expect(buildGuidedDraft(target, cards, done, values)).toBe(
+          buildGuidedDraft(lf, cards, done, values),
+        )
+      }
+      expect(buildGuidedDraft(target, cards, cards.length)).toBe(lf)
+    }
+  })
+
   it("does not normalize a quoted list against a top-level list", () => {
     const target = "> - quoted\n\n* top"
     const cards = deriveSyntaxCheckpoints(target, "")
