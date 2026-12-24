@@ -342,6 +342,17 @@ describe("Cloudflare worker", () => {
     )
   })
 
+  it("refuses a stored line with contact details in the daily run without asking the model", async () => {
+    const id = "3f2b8a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
+    const { env, bind, aiRun } = createEnv({
+      rows: [{ id, initials: "", message: "@나비선생" }],
+      modelAnswer: "ALLOW",
+    })
+    await worker.scheduled({} as ScheduledController, env)
+    expect(aiRun).not.toHaveBeenCalled()
+    expect(bind).toHaveBeenCalledWith("rejected", expect.any(Number), id)
+  })
+
   it("asks the model again about unsettled lines and forgets refused ones in the daily run", async () => {
     const pending = [{ id: "3f2b8a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b", initials: "", message: "hi" }]
     const { env, bind, aiRun } = createEnv({ rows: pending, modelAnswer: "ALLOW" })

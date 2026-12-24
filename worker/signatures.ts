@@ -161,10 +161,15 @@ export async function moderate(
   report: ReportFailure = logFailure,
 ): Promise<Verdict | null> {
   let verdict: Verdict | null = null
-  try {
-    verdict = await askModel(env.AI, line)
-  } catch {
-    report("signature_moderation_failed", "signature_model_failed")
+  // The daily job also reads lines stored before the contact rules grew.
+  if (signatureProblem(line.initials, line.message) === "contact") {
+    verdict = "rejected"
+  } else {
+    try {
+      verdict = await askModel(env.AI, line)
+    } catch {
+      report("signature_moderation_failed", "signature_model_failed")
+    }
   }
   await env.NABIMD_DB.prepare(
     `UPDATE signatures

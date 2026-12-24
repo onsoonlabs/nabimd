@@ -56,18 +56,33 @@ export type SignatureProblem = "initials" | "message" | "contact"
 // A line pointing somewhere else or carrying contact details is refused
 // before any model sees it: links, e-mail addresses, bare domains, handles
 // and runs of seven or more digits (phone and account numbers).
-// Only the last character before the dot is needed to spot a domain.
 const contactPattern =
-  /https?:|www\.|\S@\S|@[\p{L}\p{N}_]{2}|[\p{L}\p{N}_-]\.(?:com|net|org|io|kr|co|me|app|dev|xyz|gg|ly|to|link|site|shop)\b/iu
+  /https?:|www\.|\S@\S|@\w{2,}|\b[\w-]+\.(?:com|net|org|io|kr|co|me|app|dev|xyz|gg|ly|to|link|site|shop)\b|(?:\d[\s.-]?){7,}/i
 
-function containsContact(text: string): boolean {
-  // Keep original matches too: folding can remove an existing word boundary.
+// The same details in other scripts and widths, judged on a folded copy: the
+// line that is stored and counted never changes. Written narrowly, because
+// "2026. 12. 25. 완주", "100/100" and "@ㅇㅅㅇ@" are ordinary lines.
+const foldedContactPattern = new RegExp(
+  [
+    String.raw`[\p{L}\p{N}]@[\p{L}\p{N}]`,
+    // Handles, but not faces drawn with Korean letters.
+    String.raw`@(?![\u1100-\u11FF])[\p{L}\p{N}_]\.?[\p{L}\p{N}_]`,
+    String.raw`[\p{L}\p{N}_-]\.(?:com|net|org|io|kr|co|app|dev|xyz|link|site|shop|ai|edu|uk|jp|tv|info|biz)\b`,
+    String.raw`[\p{L}\p{N}]\.한국(?!\p{L})|youtu\.be\/|www\.`,
+    String.raw`(?<!\p{Nd})0\p{Nd}{1,2}\/\p{Nd}{3,4}\/\p{Nd}{4}`,
+  ].join("|"),
+  "iu",
+)
+const longDigitRun =
+  /\p{Nd}(?:(?:\)\s?|\s?\(|\s?[\p{Dash}ー·・]\s?|[\s.．])?\p{Nd}){6}/u
+
+function hasContact(text: string): boolean {
   if (contactPattern.test(text)) return true
-  const folded = text.normalize("NFKC").replace(/[\u200C\u200D\p{M}]/gu, "")
-  if (contactPattern.test(folded)) return true
-  // A slash is left alone: 2026/12/25 and 100/100 are scores and dates.
-  const compact = folded.replace(/[\s.\p{Dash}ー·・ᆞ()]/gu, "")
-  return /\p{Nd}{7}/u.test(compact)
+  const bare = text.replace(/[\u200C\u200D\p{M}]/gu, "")
+  return (
+    longDigitRun.test(bare) ||
+    foldedContactPattern.test(bare.normalize("NFKC").replaceAll("。", "."))
+  )
 }
 
 export function signatureProblem(
@@ -90,6 +105,6 @@ export function signatureProblem(
   ) {
     return "message"
   }
-  if (containsContact(message) || containsContact(initials)) return "contact"
+  if (hasContact(message) || hasContact(initials)) return "contact"
   return null
 }
