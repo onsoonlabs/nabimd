@@ -1,6 +1,6 @@
 import { undo } from "@codemirror/commands"
 import { EditorView } from "@codemirror/view"
-import { act, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it } from "vitest"
 import { App } from "../App"
@@ -56,6 +56,26 @@ it("renders only the last check outside live feedback and removes retry guidance
   expect(passed).not.toHaveTextContent(guidance)
 })
 
+it.each([
+  ["ko", "표의 셀이 10,000개를 넘어 미리보기를 생략한다."],
+  ["en", "Preview omitted because the tables contain more than 10,000 cells."],
+] as const)("limits the total expanded table cells in a retry preview (%s)", async (lang, message) => {
+  const { click, write, view } = await openSheet(lang)
+  await click("blank-page-toggle")
+  const table = "|a".repeat(100) + "|\n" + "|-".repeat(100) + "|\n" + "|x|\n".repeat(99)
+  const draft = table + "\n> |b|\n> |-|"
+  write(draft)
+  await click("check")
+  const panel = screen.getByTestId("rd-mine")
+  expect(panel.querySelectorAll("th, td")).toHaveLength(0)
+  expect(panel).toHaveTextContent(message)
+  expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "retry")
+  expect(view.state.doc.toString()).toBe(draft)
+  write(table)
+  await click("check")
+  expect(screen.getByTestId("rd-mine").querySelectorAll("th, td")).toHaveLength(10000)
+})
+
 it("clears the preview on a fresh draft, an undo, or a whitespace-only check", async () => {
   const { click, write, view } = await openSheet()
   await click("check")
@@ -96,4 +116,23 @@ it("counts the opening fence as correct and names only the empty eighth line", a
   expect(screen.getByText("다시 쓸 자리 1")).toBeInTheDocument()
   expect(view.state.doc.line(5).text).toBe("```")
   expect(view.state.selection.main.head).toBe(view.state.doc.line(8).from)
+})
+
+it.each([
+  ["ko", "ko-code-block-moa-build"],
+  ["en", "l1-code-block-book-label"],
+])("shows a tilde key only while repairing the closing fence (%s)", async (lang, id) => {
+  const { click, view } = await openSheet(lang, id)
+  act(() => view.dispatch(view.state.replaceSelection("~~~")))
+  const key = () => screen.queryByRole("button", { name: "~" })
+  expect(key()).toBeNull()
+  await click("check")
+  expect(screen.getByTestId("rd-status")).toHaveTextContent("~~~")
+  for (let i = 0; i < 3; i++) {
+    expect(key()).toHaveAttribute("data-needed")
+    fireEvent.click(key()!)
+  }
+  expect(key()).toBeNull()
+  await click("check")
+  expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "pass")
 })

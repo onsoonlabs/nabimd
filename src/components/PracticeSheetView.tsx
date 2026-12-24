@@ -114,7 +114,15 @@ function Instruction({
   )
 }
 
-function MyRenderPanel({ source, retry }: { source: string; retry: boolean }) {
+function MyRenderPanel({
+  source,
+  retry,
+  previewTooLarge,
+}: {
+  source: string
+  retry: boolean
+  previewTooLarge: boolean
+}) {
   const { t } = useText()
   const headingId = useId()
   const labels = useRenderLabels()
@@ -123,7 +131,7 @@ function MyRenderPanel({ source, retry }: { source: string; retry: boolean }) {
       <h2 className="rd-panel__title" id={headingId}>
         {t("practice.mine")}
       </h2>
-      {retry && (
+      {retry && !previewTooLarge && (
         <p className="rd-note">
           {t("practice.lastCheck")}
           <span className="rd-mine__expand">
@@ -133,7 +141,11 @@ function MyRenderPanel({ source, retry }: { source: string; retry: boolean }) {
         </p>
       )}
       <div className="rd-doc">
-        <RenderedDocumentBody labels={labels} source={source} />
+        {previewTooLarge ? (
+          <p>{t("practice.previewTooLarge")}</p>
+        ) : (
+          <RenderedDocumentBody labels={labels} source={source} />
+        )}
       </div>
     </section>
   )
@@ -697,11 +709,15 @@ export function PracticeSheetView({
     return () => setCurrentProblemId(undefined)
   }, [item.problem.id])
 
-  const checkedSource = sheet.verdict?.source
-  const retry = sheet.verdict?.kind === "retry"
+  const { verdict } = sheet
+  const checkedSource = verdict?.source
+  const retry = verdict?.kind === "retry"
+  const previewTooLarge = retry && verdict.previewTooLarge
   const myRender = useMemo(
-    () => (checkedSource ? <MyRenderPanel source={checkedSource} retry={retry} /> : null),
-    [checkedSource, retry],
+    () => checkedSource ? (
+      <MyRenderPanel source={checkedSource} retry={retry} previewTooLarge={previewTooLarge} />
+    ) : null,
+    [checkedSource, retry, previewTooLarge],
   )
 
   const helping = retry && sheet.hintStep === 0

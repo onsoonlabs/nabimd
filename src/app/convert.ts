@@ -2,6 +2,8 @@ import type { Nodes } from "mdast"
 import { parseMarkdownSource } from "../markdown/parser"
 import type { Translate } from "../i18n/text"
 
+export const TABLE_CELL_LIMIT = 10_000
+
 class ConversionError extends Error {}
 
 function tableCell(cell: string) {
@@ -55,7 +57,7 @@ export function tableSource(input: string, header: boolean, t: Translate, alignN
     }
     rows.push(row)
     width = Math.max(width, row.length)
-    if (width * (rows.length + (header ? 0 : 1)) > 10000)
+    if (width * (rows.length + (header ? 0 : 1)) > TABLE_CELL_LIMIT)
       throw new ConversionError(t("convert.limit"))
   }
   const padded = rows.some((row) => row.length !== width)
@@ -173,7 +175,7 @@ export function formatted(source: string, t: Translate) {
       case "table":
         return tag("table", children("\n"))
       case "tableRow": {
-        if (!rich && (cells += node.children.length) > 10000)
+        if (!rich && (cells += node.children.length) > TABLE_CELL_LIMIT)
           throw new ConversionError(t("convert.limit"))
         return tag(
           "tr",

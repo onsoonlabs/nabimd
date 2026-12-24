@@ -6,6 +6,7 @@ import { createElement } from "react"
 import { describe, expect, it } from "vitest"
 import { englishItems } from "../app/bankEn"
 import { koreanItems } from "../app/bankKo"
+import type { MarkId } from "../app/marks"
 import { usePracticeSheet } from "../app/practiceSheet"
 import { MarkdownKeys } from "../components/MarkdownKeys"
 import { koProblems } from "../content/ko"
@@ -13,6 +14,7 @@ import {
   deriveMarkdownBlankGuides,
   derivePlaintextStarter,
 } from "../content/plaintextStarter"
+import { evaluateProblem } from "../engine/evaluateProblem"
 import { LanguageProvider } from "../i18n/useText"
 import {
   alignMarkSlots,
@@ -63,13 +65,13 @@ function failedHeading(typed: string) {
   return view
 }
 
-function pressNeeded(view: EditorView, key: string) {
+function pressNeeded(view: EditorView, key: string, marks: readonly MarkId[] = ["heading"]) {
   const highlight = puzzleCursor(view)?.help?.key
   expect(highlight).toBe(key)
   const keys = render(
     createElement(MarkdownKeys, {
       fill: true,
-      marks: ["heading"],
+      marks,
       highlight,
       viewRef: { current: view },
     }),
@@ -129,6 +131,58 @@ describe("mark slots", () => {
     } finally {
       view.destroy()
     }
+  })
+
+  it.each(blocks)("repairs empty and partial tilde closers in $problem.id", (item) => {
+    const target = item.problem.target.replaceAll("```", "~~~")
+    const close = target.lastIndexOf("~~~")
+    for (const typed of ["", "~", "~~"]) {
+      const draft = target.slice(0, close) + typed + target.slice(close + 3)
+      const { verdict, markSlots: guides } = checkDraft(item, draft)
+      if (verdict?.kind !== "retry" || !guides) throw new Error("Expected a retry in fill mode")
+      const view = new EditorView({ doc: draft, extensions: [markSlots(guides, () => false)] })
+      try {
+        showFailedMarkSlots(view, verdict.failedLines)
+        expect(head(view)).toBe(close + typed.length)
+        for (let left = 3 - typed.length; left > 0; left--) {
+          expect(puzzleCursor(view)).toMatchObject({ resolved: false, help: { key: "~", count: left } })
+          pressNeeded(view, "~", item.marks)
+        }
+        expect(puzzleCursor(view)?.resolved).toBe(true)
+        expect(view.state.doc.toString()).toBe(target)
+        expect(evaluateProblem(item.problem, view.state.doc.toString()).status).toBe("matched")
+      } finally {
+        view.destroy()
+      }
+    }
+  })
+
+  it("keeps a partial tilde closer and does not accept backticks as a repair", () => {
+    const item = blocks.find(({ problem }) => problem.id === "ko-code-block-moa-build")!
+    const draft = item.problem.target.replaceAll("```", "~~~").slice(0, -1)
+    const { verdict, markSlots: guides } = checkDraft(item, draft)
+    if (verdict?.kind !== "retry" || !guides) throw new Error("Expected a retry in fill mode")
+    expect(verdict.lines).toEqual({ from: 8, to: 8 })
+    const view = new EditorView({ doc: draft, extensions: [markSlots(guides, () => false)] })
+    try {
+      showFailedMarkSlots(view, verdict.failedLines)
+      view.dispatch({ changes: { from: draft.length - 2, to: draft.length, insert: "```" } })
+      expect(puzzleCursor(view)).toMatchObject({ resolved: false, help: { key: "delete" } })
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it("deletes one extra code point after a check and restores it in one undo", () => {
+    const view = failedHeading("")
+    type(view, "##🦋 ")
+    pressNeeded(view, "delete")
+    expect(view.state.doc.toString()).toBe("## 설치")
+    expect(head(view)).toBe(2)
+    expect(puzzleCursor(view)?.resolved).toBe(true)
+    expect(undo(view)).toBe(true)
+    expect(view.state.doc.toString()).toBe("##🦋 설치")
+    view.destroy()
   })
 
   it("removes only the two extra characters and undoes one repair at a time", () => {

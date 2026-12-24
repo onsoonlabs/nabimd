@@ -1,14 +1,14 @@
 import type { GradableProblem } from "../content/types"
 import { evaluateEditorial } from "./evaluateEditorial"
 import { evaluateMatch } from "./evaluateMatch"
-import { createEvaluationContext } from "./evaluationContext"
+import { createEvaluationContext, type EvaluationContext } from "./evaluationContext"
 import type { Evaluation } from "./types"
 
 export function evaluateProblem(
   problem: GradableProblem,
-  source: string,
+  source: string | EvaluationContext,
 ): Evaluation {
-  const context = createEvaluationContext(source)
+  const context = typeof source === "string" ? createEvaluationContext(source) : source
   const matchFailure = evaluateMatch(problem, context)
 
   if (matchFailure) return matchFailure
