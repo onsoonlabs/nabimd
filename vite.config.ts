@@ -63,7 +63,15 @@ export default defineConfig({
         for (const lang of ["ko", "en"] as const)
           for (const mark of MARKS) {
             const t = guideText(lang)
-            const { path, url, name, title, role, mistake, source, related } = guideEntry(lang, mark)
+            const { path, url, name, title, role, mistake, source, related, particle } = guideEntry(lang, mark)
+            const tip = particle
+              ? `<h3>${escape(particle.title)}</h3><p>${escape(particle.explanation)}</p><p>${escape(particle.detail)}</p>` +
+                particle.pairs.map((pair) =>
+                  pair.map(({ label, source }) =>
+                    `<strong>${escape(label)}</strong><pre>${escape(source)}</pre>`,
+                  ).join(""),
+                ).join("")
+              : ""
             const links = MARKS.map((id) => {
               const entry = guideEntry(lang, id)
               return `<a href="${base}${entry.path(lang)}/">${escape(entry.name)}</a>`
@@ -94,7 +102,7 @@ export default defineConfig({
               .replace(
                 '<div id="root"></div>',
                 () =>
-                  `<div id="root"><main class="page"><h1>${escape(name)}</h1><p>${escape(role)}</p><pre>${escape(source)}</pre><h2>${t("guide.error")}</h2><p>${escape(mistake)}</p><a href="${base}practice?mark=${related}">${t(related === mark ? "guide.try" : "guide.list")}</a><nav>${links}</nav></main></div>`,
+                  `<div id="root"><main class="page"><h1>${escape(name)}</h1><p>${escape(role)}</p><pre>${escape(source)}</pre><h2>${t("guide.error")}</h2><p>${escape(mistake)}</p>${tip}<a href="${base}practice?mark=${related}">${t(related === mark ? "guide.try" : "guide.list")}</a><nav>${links}</nav></main></div>`,
               )
             const folder = root + "/" + path(lang)
             mkdirSync(folder, { recursive: true })

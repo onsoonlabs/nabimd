@@ -23,6 +23,29 @@ export const symbols: Record<MarkId, string> = {
   "task-list": "- [ ]",
 }
 
+function particleTip(mark: "bold" | "italic") {
+  const stars = symbols[mark]
+  const word = `${stars}오늘${stars}은`
+  const inclusive = `${stars}오늘(금)은${stars}`
+  const pair = (before: string, after: string) =>
+    [
+      { label: "이렇게 쓰면", source: before },
+      { label: "이렇게 고친다", source: after },
+    ] as const
+  const subject = mark === "bold" ? "굵게가" : "기울임이"
+  return {
+    title: "조사 앞에서 별표가 그대로 보일 때",
+    explanation: `감싼 말이 괄호, 따옴표, % 같은 부호로 끝나고 바로 뒤에 조사가 붙으면 ${subject} 풀린다. 부호를 별표 밖으로 뺀다.`,
+    word,
+    inclusive,
+    detail: `글자로 끝나면 ${word}처럼 조사를 붙여 써도 된다. 부호를 밖으로 빼면 강조 범위가 줄어 괄호 안은 강조되지 않는다. 괄호 안까지 강조하려면 ${inclusive}처럼 조사까지 함께 감싼다.`,
+    pairs: [
+      pair(`${stars}오늘(금)${stars}은 쉰다`, `${stars}오늘${stars}(금)은 쉰다`),
+      pair(`${stars}"오늘"${stars}은`, `"${stars}오늘${stars}"은`),
+    ],
+  }
+}
+
 export function guideEntry(lang: Lang, mark: MarkId) {
   const t = guideText(lang)
   const name = t(markNameKey(mark))
@@ -37,6 +60,7 @@ export function guideEntry(lang: Lang, mark: MarkId) {
     title: name + "(" + symbols[mark] + ") — " + t("nav.guide") + " · Nabi Markdown",
     role: t(`role.${mark}`),
     source: t(`source.${mark}`),
+    particle: lang === "ko" && (mark === "bold" || mark === "italic") ? particleTip(mark) : undefined,
     mistake: t(`mistake.${mark}`),
   }
 }

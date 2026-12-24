@@ -25,6 +25,7 @@ export function GuideScreen({ mark, embedded = false }: { mark?: MarkId; embedde
     ].some((s) => s.toLowerCase().includes(filter)),
   )
   const entry = current && guideEntry(lang, current)
+  const tip = entry?.particle
   return (
     <section className="page guide">
       <h1>{t("nav.guide")}</h1>
@@ -58,6 +59,26 @@ export function GuideScreen({ mark, embedded = false }: { mark?: MarkId; embedde
           </div>
           <h3>{t("guide.error")}</h3>
           <p>{entry.mistake}</p>
+          {tip && (
+            <section>
+              <h4>{tip.title}</h4>
+              <p>{tip.explanation}</p>
+              <p>{tip.detail}</p>
+              {tip.pairs.map((pair) => (
+                <div className="pair" key={pair[0].source}>
+                  {pair.map(({ source, label }) => (
+                    <div key={source}>
+                      <strong>{label}</strong>
+                      <pre>{source}</pre>
+                      <div className="rd-doc">
+                        <RenderedDocumentBody labels={labels} source={source} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </section>
+          )}
           <a
             className="rd-btn rd-btn--primary"
             href={routeHref({ name: "practice", mark: entry.related }, import.meta.env.BASE_URL)}
