@@ -374,13 +374,36 @@ describe("Cloudflare worker", () => {
     expect(bind).toHaveBeenCalledWith("approved", 1_800_000_000, id)
   })
 
+  it.each([
+    ["  aLLoW\n", "approved"],
+    ["**ALLOW**", "approved"],
+    ["**ALLOW.**", "approved"],
+    ['"ALLOW"', "approved"],
+    ["`ALLOW`", "approved"],
+    ["ALLOW.", "approved"],
+    ["ALLOW!", "approved"],
+    ["*block*!", "rejected"],
+    ["'BLOCK'", "rejected"],
+    ["`BLOCK`", "rejected"],
+  ])("accepts a decorated verdict %s", async (modelAnswer, status) => {
+    const id = "3f2b8a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
+    const { env, bind } = createEnv({ changes: 1, modelAnswer })
+    await worker.fetch(signatureRequest({ id, initials: "", message: "hello", website: "" }), env)
+    expect(bind).toHaveBeenCalledWith(status, expect.any(Number), id)
+  })
+
   it("keeps a line hidden when the model refuses or gives no clear answer", async () => {
     const id = "3f2b8a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
     const refused = createEnv({ changes: 1, modelAnswer: "BLOCK" })
     await worker.fetch(signatureRequest({ id, initials: "", message: "어쩌고", website: "" }), refused.env)
     expect(refused.bind).toHaveBeenCalledWith("rejected", expect.any(Number), id)
 
-    for (const modelAnswer of ["Sure! Here is", "ALLOW or BLOCK", "ALLOW? No, BLOCK.", new Error("model down")]) {
+    for (const modelAnswer of [
+      "Sure! Here is", "ALLOW or BLOCK", "ALLOW? No, BLOCK.",
+      "ALLOW 아님", "차단: ALLOW 금지", "ALLOW 0", "A L L O W", "ALLOW?",
+      "ALLOW🙂", "**ALLOW*", "BLOCK?", "BLOCK 아님", "BLOCK 0", "B L O C K",
+      new Error("model down"),
+    ]) {
       const unclear = createEnv({ changes: 1, modelAnswer })
       vi.spyOn(console, "error").mockImplementation(() => {})
       const response = await worker.fetch(

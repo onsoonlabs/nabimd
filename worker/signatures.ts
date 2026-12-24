@@ -137,9 +137,10 @@ export async function askModel(
     max_tokens: 1024,
     temperature: 0,
   })
-  // The whole answer must be the one word, give or take punctuation and
-  // formatting: "ALLOW or BLOCK" or "ALLOW? No, BLOCK." settle nothing.
-  const answer = responseText(output).toUpperCase().replace(/[^A-Z]/g, "")
+  // Accept only one verdict, optionally wrapped in matching emphasis,
+  // quotes or backticks and closed by a period or exclamation mark.
+  const match = /^(\*\*?|__?|["'`])?(ALLOW|BLOCK)(?:[.!]\1|\1[.!]?)$/i.exec(responseText(output).trim())
+  const answer = match?.[2]?.toUpperCase()
   if (answer === "ALLOW") return "approved"
   if (answer === "BLOCK") return "rejected"
   return null
