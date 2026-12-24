@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react"
+import { type MouseEvent, type ReactNode, useState } from "react"
 import { markNameKey } from "../app/marks"
 import type { PracticeItem } from "../app/practiceItem"
 import type { SheetResult } from "../app/practiceSheet"
@@ -18,7 +18,7 @@ export type PracticeView =
       sheetKey: string
       /** Today's five only: which document of how many. */
       position?: { current: number; total: number }
-      resumedPass?: boolean
+      passed?: boolean
       isLast: boolean
       /** Focus the editor on open (the learner advanced by keyboard). */
       focusEditor: boolean
@@ -61,6 +61,8 @@ export function PracticeScreen({
 }) {
   const { t } = useText()
   const base = import.meta.env.BASE_URL
+  // Keyed by sheet. A pass in this editor keeps its full review until we leave.
+  const [resumedPass] = useState(view.status === "ready" && view.passed)
 
   const goHome = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
@@ -103,7 +105,7 @@ export function PracticeScreen({
           </>
         ) : null}
       </nav>
-      {view.status === "ready" && view.resumedPass ? (
+      {view.status === "ready" && resumedPass ? (
         <section className="rd-instruction-block">
           <div className="rd-instruction-block__text">
             <h1 className="puzzle-title">{view.item.problem.title}</h1>
@@ -130,7 +132,6 @@ export function PracticeScreen({
           blankPage={blankPage}
           focusOnOpen={view.focusEditor}
           item={view.item}
-          key={view.sheetKey}
           nextLabel={view.isLast ? t("bar.finish") : t("bar.next")}
           onBlankPageChange={onBlankPageChange}
           onChecked={onChecked}
