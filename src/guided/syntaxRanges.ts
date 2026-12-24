@@ -1,4 +1,4 @@
-import type { Nodes, Parents } from "mdast"
+import type { Nodes, Parents, Root } from "mdast"
 import { parseMarkdownSource } from "../markdown/parser"
 
 /** A table's rows are never joined: see the `table` case in `markNodeSyntax`. */
@@ -517,27 +517,30 @@ function unmaskLineLeadingWhitespace(
  */
 export function hasGivenDocumentTitle(target: string): boolean {
   const source = target.replace(/\r\n?/g, "\n")
-  const root = parseMarkdownSource(source)
-  if (!isParent(root) || root.children.length < 2) return false
+  return givenDocumentTitle(parseMarkdownSource(source), source) !== undefined
+}
+
+function givenDocumentTitle(root: Root, source: string) {
+  if (root.children.length < 2) return undefined
 
   const title = root.children[0]
-  if (!title || title.type !== "heading" || title.depth !== 1) return false
+  if (!title || title.type !== "heading" || title.depth !== 1) return undefined
 
   const from = title.position?.start.offset
-  if (from === undefined) return false
+  if (from === undefined) return undefined
   return /^ {0,3}#{1,6}[\t ]+/.test(source.slice(from, lineEndAt(source, from)))
+    ? title
+    : undefined
 }
 
 function unmaskGivenDocumentTitle(
-  root: Nodes,
+  root: Root,
   source: string,
   mask: boolean[],
   families: SyntaxFamilies,
 ): void {
-  if (!hasGivenDocumentTitle(source) || !isParent(root)) return
-
-  const title = root.children[0]
-  if (!title || title.type !== "heading") return
+  const title = givenDocumentTitle(root, source)
+  if (!title) return
 
   const from = title.position?.start.offset
   const to = title.position?.end.offset
@@ -576,5 +579,5 @@ export function extractSyntaxRanges(source: string) {
     else unionedRanges.push({ ...range })
   }
 
-  return { mask, families, unionedRanges }
+  return { root, mask, families, unionedRanges }
 }

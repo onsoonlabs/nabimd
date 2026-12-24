@@ -1,4 +1,4 @@
-import type { Nodes } from "mdast"
+import type { Nodes, Root } from "mdast"
 import { parseMarkdownSource } from "../markdown/parser"
 import {
   acceptedGuidedSyntaxInputs,
@@ -308,13 +308,13 @@ function listStyleFromCheckpointInput(
  * into `  - Child`, producing a document that is not the target.
  */
 function coherentListStyles(
-  source: string,
+  root: Root,
   checkpoints: readonly SyntaxCheckpoint[],
   completedValues: Readonly<Record<string, string>>,
 ): Map<string, GuidedListStyle> {
   const styles = new Map<string, GuidedListStyle>()
   for (const checkpoint of checkpoints) {
-    const indentation = listStyleScopeKey(source, checkpoint)
+    const indentation = listStyleScopeKey(root, checkpoint)
     const style = styles.get(indentation) ?? {}
     if (style.unorderedMarker && style.orderedDelimiter) continue
     const value = completedValues[checkpoint.id] ?? checkpoint.canonicalInput
@@ -326,7 +326,7 @@ function coherentListStyles(
   return styles
 }
 
-function listStyleScopeKey(source: string, checkpoint: SyntaxCheckpoint): string {
+function listStyleScopeKey(root: Root, checkpoint: SyntaxCheckpoint): string {
   let markerOffset = checkpoint.targetFrom
   for (const segment of checkpoint.segments) {
     if (
@@ -354,7 +354,7 @@ function listStyleScopeKey(source: string, checkpoint: SyntaxCheckpoint): string
       node.children.forEach((child) => visit(child, nextQuoteDepth, nextListDepth))
     }
   }
-  visit(parseMarkdownSource(source), 0, 0)
+  visit(root, 0, 0)
   return `${semanticDepth};node:${containingList}`
 }
 
@@ -553,7 +553,7 @@ function sameSyntax(
 }
 
 function sameParsedList(
-  source: string,
+  root: Root,
   left: SyntaxCheckpoint,
   right: SyntaxCheckpoint,
 ): boolean {
@@ -569,12 +569,13 @@ function sameParsedList(
   return (
     leftHasListMarker &&
     rightHasListMarker &&
-    listStyleScopeKey(source, left) === listStyleScopeKey(source, right)
+    listStyleScopeKey(root, left) === listStyleScopeKey(root, right)
   )
 }
 
 function mergeAdjacentSameSyntax(
   source: string,
+  root: Root,
   checkpoints: readonly SyntaxCheckpoint[],
   familyOf: readonly (string | null)[],
 ): SyntaxCheckpoint[] {
@@ -594,7 +595,7 @@ function mergeAdjacentSameSyntax(
       between === null ||
       !/^[\t ]*\n[\n\t ]*$/.test(between) ||
       indentationOf(source, previous) !== indentationOf(source, checkpoint) ||
-      !sameParsedList(source, previous, checkpoint) ||
+      !sameParsedList(root, previous, checkpoint) ||
       !sameSyntax(previous, checkpoint)
     ) {
       merged.push(checkpoint)
@@ -639,7 +640,7 @@ export function deriveSyntaxCheckpoints(
   _starterText: string,
 ): SyntaxCheckpoint[] {
   const source = target.replace(/\r\n?/g, "\n")
-  const { mask, families, unionedRanges } = extractSyntaxRanges(source)
+  const { root, mask, families, unionedRanges } = extractSyntaxRanges(source)
 
   const checkpoints: SyntaxCheckpoint[] = []
   // The family each checkpoint's first blank belongs to. Only the merge step
@@ -711,7 +712,7 @@ export function deriveSyntaxCheckpoints(
     lineStart = checkpointEnd + 1
   }
 
-  return mergeAdjacentSameSyntax(source, checkpoints, checkpointFamilies)
+  return mergeAdjacentSameSyntax(source, root, checkpoints, checkpointFamilies)
 }
 
 export function buildGuidedDraft(
@@ -736,8 +737,9 @@ export function buildGuidedDraft(
   const parts: string[] = []
   let cursor = 0
   const completedCheckpoints = checkpoints.slice(0, boundedCount)
+  const root = parseMarkdownSource(source)
   const listStyles = coherentListStyles(
-    source,
+    root,
     completedCheckpoints,
     completedValues,
   )
@@ -756,7 +758,7 @@ export function buildGuidedDraft(
         normalizeListStyle(
           checkpoint,
           acceptedValue,
-          listStyles.get(listStyleScopeKey(source, checkpoint)) ?? {},
+          listStyles.get(listStyleScopeKey(root, checkpoint)) ?? {},
         ),
       ),
     )
