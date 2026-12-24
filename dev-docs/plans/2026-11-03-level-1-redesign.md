@@ -314,7 +314,7 @@ nabimd의 `src/styles/tokens.css`를 아래 값으로 **통째로 교체**하고
 
 ## 9. 세션 구성 · 모델 · effort
 
-- 세션은 **nabimd 저장소에서 직접 연다**(cwd `~/develop/projects/nabimd`). `projects` 폴더의 세션 워크트리에서는 형제 저장소에 쓰기가 막힌다. 각 세션은 `git fetch origin && git worktree add .claude/worktrees/<ws> -b redesign/<ws> origin/main`으로 자기 워크트리를 만들고 `npm ci`한 뒤 그 안에서만 작업한다.
+- 세션은 **nabimd 저장소에서 직접 연다**. `projects` 폴더의 세션 워크트리에서는 형제 저장소에 쓰기가 막힌다. 각 세션은 `git fetch origin && git worktree add .claude/worktrees/<ws> -b redesign/<ws> origin/main`으로 자기 워크트리를 만들고 `npm ci`한 뒤 그 안에서만 작업한다.
 - 동시 작성자는 WS2와 WS3뿐이고 파일 소유권은 §5에 있다. 같은 파일을 두 세션이 만지지 않는다.
 - 모델·effort(2026-11-03 기준 가용 모델, 권고값): WS1·WS2·WS4 = Fable 5.1 **high**(화면·설계 비중이 크다). WS3 = Fable 5.1 **medium**(생성·검증 반복, 정본 문서 읽기가 적다; 대안 Opus 5.5 medium). 올릴 신호: 시안 셋이 비슷하게 나오거나 한글 IME 문제가 재현되지 않을 때 xhigh로 한 번. 내릴 신호: WS3에서 픽스처 통과율이 90%를 넘으면 low로.
 - 리뷰: PR마다 Codex 리뷰를 수렴까지(전역 §5). 머지는 Jiwon.
@@ -362,9 +362,9 @@ nabimd의 `src/styles/tokens.css`를 아래 값으로 **통째로 교체**하고
 
 작업이 요구하지 않는 버그·확장은 고치지 말고 요약에 후속 과제로 적는다. 요청받은 일이 끝나고 게이트가 통과하면 멈춰서 복귀 브리핑(부록 E 형식)을 쓴다.
 
-시작 절차: cwd는 ~/develop/projects/nabimd (이 저장소에서 세션을 열어야 쓰기가 막히지 않는다).
+시작 절차: cwd는 저장소 루트 (이 저장소에서 세션을 열어야 쓰기가 막히지 않는다).
   git fetch origin && git worktree add .claude/worktrees/{{ws}} -b redesign/{{ws}} origin/main && cd .claude/worktrees/{{ws}} && npm ci
-먼저 읽을 것: dev-docs/plans/2026-11-03-level-1-redesign.md 전체(아직 main에 없으면 브랜치 claude/level-1-redesign-plan에서), ~/develop/projects/onsoonlabs/intend.md의 '제품 상세 페이지'와 '두 화면에 함께 걸리는 것', ~/develop/projects/onsoonlabs/site/shared/tokens.css와 base.css. 계획서 §2의 규칙과 §8의 사전 승인·멈춤 목록이 이 세션의 권한이다. PR은 draft가 아니라 열린 상태로 올리고 Codex 리뷰를 수렴까지 대응한다(전역 규칙 §5). PR마다 계획서 §10 상태 표의 자기 줄을 갱신해 같은 PR에 넣는다.
+먼저 읽을 것: dev-docs/plans/2026-11-03-level-1-redesign.md 전체(아직 main에 없으면 브랜치 claude/level-1-redesign-plan에서), onsoonlabs 저장소의 intend.md의 '제품 상세 페이지'와 '두 화면에 함께 걸리는 것', onsoonlabs 저장소의 site/shared/tokens.css와 base.css. 계획서 §2의 규칙과 §8의 사전 승인·멈춤 목록이 이 세션의 권한이다. PR은 draft가 아니라 열린 상태로 올리고 Codex 리뷰를 수렴까지 대응한다(전역 규칙 §5). PR마다 계획서 §10 상태 표의 자기 줄을 갱신해 같은 PR에 넣는다.
 [공통 머리말 끝]
 
 ws = ws1-variants
@@ -372,7 +372,7 @@ ws = ws1-variants
 왜·누구를 위해: Nabi Markdown을 "상자에 기호 한 글자 넣기"에서 "짧은 실제 문서 한 장을 에디터에 마크다운으로 쓰기"로 다시 짓는다. 첫 단계가 이 시안이다. Jiwon은 화면을 보고 고르는 사람이고, 세 시안이 실제로 돌아가는 화면이어야 고를 수 있다. 허브(onsoonlabs.com)의 톺키·Wonboard 페이지 옆에 놓아도 한 식구로 보이는 것이 목표다.
 
 할 일(순서대로):
-1. 글꼴 확인. ~/develop/projects/onsoonlabs/site/assets/fonts/PretendardVariable.subset.woff2가 한글 2,350자(KS X 1001)를 담는지 fonttools 또는 브라우저 렌더로 확인한다. 부족하면 Pretendard 공식 배포본에서 한글 subset을 만들어 public/fonts/pretendard/에 둔다(OFL 1.1, 라이선스 파일 동봉). D2Coding Ver 1.4.0(naver/d2-coding-font, OFL 1.1)을 public/fonts/d2coding/에 둔다. Source Serif 4·JetBrains Mono는 아직 지우지 않는다(WS2가 옛 화면과 함께 지운다).
+1. 글꼴 확인. onsoonlabs 저장소의 site/assets/fonts/PretendardVariable.subset.woff2가 한글 2,350자(KS X 1001)를 담는지 fonttools 또는 브라우저 렌더로 확인한다. 부족하면 Pretendard 공식 배포본에서 한글 subset을 만들어 public/fonts/pretendard/에 둔다(OFL 1.1, 라이선스 파일 동봉). D2Coding Ver 1.4.0(naver/d2-coding-font, OFL 1.1)을 public/fonts/d2coding/에 둔다. Source Serif 4·JetBrains Mono는 아직 지우지 않는다(WS2가 옛 화면과 함께 지운다).
 2. 토큰 이식. src/styles/tokens.css를 계획서 §4.7의 표대로 새로 쓴다(다크 모드 세트 포함). 글자용 짙은 변형 --acc-clay-text·--acc-leaf-text는 흰 바탕과 다크 바탕 각각에서 4.5:1 이상이 되는 값을 측정해 정하고, 측정값을 비교표 README에 적는다. 주 단추는 먹색 바탕에 흰 글자다. 옛 토큰을 쓰는 옛 화면은 깨져도 된다 — 이 세션의 화면은 ?variant= 아래에서만 보인다.
 3. 표본 문서. src/content/ko/_samples.ts에 한국어 문서 3장을 기존 문제 스키마로 만든다(장보기 메모: 제목 1 + 목록 3 / 회의 메모: 제목·굵게·번호 목록 / AI 요청문: 제목·목록·인용). 실엔진(evaluateProblem)으로 정답이 통과하는지 테스트로 고정한다. WS3이 나중에 바꾼다.
 4. 시안 셸. 주소에 ?variant=a|b|c가 있으면 옛 앱 대신 시안 화면을 띄우는 임시 분기를 src/App.tsx에 둔다. 세 시안은 계획서 §4.8의 배치를 따르고 색·글꼴은 같다. 에디터는 기존 MarkdownSourceEditor(CodeMirror)를 재사용하되 글꼴만 D2Coding으로 바꾼다(지금은 import 0건인 죽은 코드지만 테스트 632줄이 살아 있다 — 계획서 §3.1). 판정은 실제 엔진을 호출한다(가짜 상태 금지). 상태 셋(처음/다시/통과)은 실제 입력으로 만든다.
@@ -455,7 +455,7 @@ PR 3 "옛 화면 삭제·정리":
 5. 리허설: npm run check 녹색, NABI_BUILD_SHA=$(git rev-parse HEAD) npm run build:cloudflare, wrangler deploy --dry-run 성공.
 6. **멈춤**: 여기서 Jiwon에게 배포 승인을 묻고 턴을 끝낸다. 승인 메시지에 "배포"라는 말이 있어야 한다.
 7. 승인 뒤: main 최신에서 NABI_BUILD_SHA=$(git rev-parse HEAD) npm run deploy:cloudflare(배포 뒤 라이브 SHA 검증까지 스크립트가 한다) → gh workflow run production-health.yml -f expected_sha=<SHA> → 녹색 확인 → 라이브에서 ko·en 각각 한 장 통과를 브라우저로 확인.
-8. 허브: ~/develop/projects/onsoonlabs에서 워크트리를 만들고 site/products.json의 nabi-markdown 항목(tagline·headline·description·hero.more·specs의 '화면 언어: 한국어·영어', '진행 상황: 이 브라우저에 남음')과 캡처(site/assets/README.md의 규격대로)를 갱신해 PR을 연다. 머지는 Jiwon. 허브 /privacy/의 범위 문구는 바꾸지 않는다(nabimd는 자기 고지를 가진다).
+8. 허브: onsoonlabs 저장소에서 워크트리를 만들고 site/products.json의 nabi-markdown 항목(tagline·headline·description·hero.more·specs의 '화면 언어: 한국어·영어', '진행 상황: 이 브라우저에 남음')과 캡처(site/assets/README.md의 규격대로)를 갱신해 PR을 연다. 머지는 Jiwon. 허브 /privacy/의 범위 문구는 바꾸지 않는다(nabimd는 자기 고지를 가진다).
 
 사전 승인·멈춤: 계획서 §8. 배포는 6번의 승인 뒤에만. D1 마이그레이션은 없다 — deploy 스크립트의 migrations apply가 "적용할 것 없음"이어야 하고, 아니면 멈춘다.
 게이트 G4(계획서 §6).

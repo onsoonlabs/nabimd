@@ -11,9 +11,7 @@ import type { CaptureFn } from "./sentryClient"
  * 2. Every outgoing event goes through `scrubEvent`, which rebuilds it from an
  *    allowlist. See that module for why.
  * 3. A page load may send at most MAX_EVENTS_PER_PAGE_LOAD events. A bug inside
- *    a render path can fire hundreds of times in one session, and the free
- *    plan's monthly quota is shared with the other projects in the org — a loop
- *    here must not silence error reporting everywhere else.
+ *    a render path can otherwise send hundreds of duplicate reports.
  */
 
 const dsn = import.meta.env.VITE_SENTRY_DSN
