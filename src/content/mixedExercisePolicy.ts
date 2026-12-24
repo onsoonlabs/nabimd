@@ -2,6 +2,7 @@ import type { NormalizedProblem } from "./types"
 import {
   deriveSyntaxCheckpoints,
   syntaxCheckpointTerms,
+  type SyntaxCheckpoint,
 } from "../guided/guidedSyntax"
 
 export const MIXED_EXERCISE_POLICY = {
@@ -17,10 +18,15 @@ type MixedExerciseSource = Pick<
 export function hasSeparatedSyntaxRepeat(
   problem: MixedExerciseSource,
 ): boolean {
-  const termsByCheckpoint = deriveSyntaxCheckpoints(
-    problem.target,
-    problem.starterText,
-  ).map(syntaxCheckpointTerms)
+  return checkpointsHaveSeparatedRepeat(
+    deriveSyntaxCheckpoints(problem.target, problem.starterText),
+  )
+}
+
+function checkpointsHaveSeparatedRepeat(
+  checkpoints: readonly SyntaxCheckpoint[],
+): boolean {
+  const termsByCheckpoint = checkpoints.map(syntaxCheckpointTerms)
   const indexesByTerm = new Map<string, number[]>()
 
   for (const [index, terms] of termsByCheckpoint.entries()) {
@@ -48,6 +54,6 @@ export function isEligibleMixedExercise(
   return (
     checkpoints.length > 0 &&
     checkpoints.length <= MIXED_EXERCISE_POLICY.maxCheckpoints &&
-    !hasSeparatedSyntaxRepeat(problem)
+    !checkpointsHaveSeparatedRepeat(checkpoints)
   )
 }
