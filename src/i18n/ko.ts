@@ -241,9 +241,6 @@ export const ko = {
   "practice.targetNote": "완성된 문서",
   "practice.gutter": "줄",
   "practice.editorNote": "빈칸에 기호만 입력",
-  "practice.docEnd": "문서 끝",
-  "practice.slotsRight": "맞은 자리 {count}",
-  "practice.slotsRedo": "다시 쓸 자리 {count}",
   "practice.editor": "내 마크다운",
   "practice.mine": "내가 쓴 것",
   "practice.lastCheck": "마지막으로 확인한 모습이다. 위의 목표와 비교한다.",
@@ -305,6 +302,7 @@ export const ko = {
   "done.firstTry": "한 번에 통과한 장: {count}장",
   "done.newMarks": "새로 해본 기호: {marks}",
   "done.familiarMarks": "익숙해진 기호: {marks}",
+  "done.target": "목표 문서",
   "done.cardSource": "{title} — 쓴 마크다운",
   "done.cardRender": "{title} — 렌더",
 

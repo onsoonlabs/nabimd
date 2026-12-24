@@ -237,9 +237,6 @@ export const en: Readonly<Record<TextKey, string>> = {
   "practice.targetNote": "The finished document",
   "practice.gutter": "Line",
   "practice.editorNote": "Fill in the marks",
-  "practice.docEnd": "End of document",
-  "practice.slotsRight": "{count} right",
-  "practice.slotsRedo": "{count} to redo",
   "practice.editor": "Your Markdown",
   "practice.mine": "What you wrote",
   "practice.lastCheck": "This is how your last check renders. Compare it with the goal above.",
@@ -302,6 +299,7 @@ export const en: Readonly<Record<TextKey, string>> = {
   "done.firstTry": "Passed on the first try: {count}",
   "done.newMarks": "Marks tried for the first time: {marks}",
   "done.familiarMarks": "Marks now familiar: {marks}",
+  "done.target": "Target document",
   "done.cardSource": "{title} — your Markdown",
   "done.cardRender": "{title} — rendered",
 

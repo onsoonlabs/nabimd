@@ -1,10 +1,8 @@
 import { Fragment } from "react"
 
-// A fence (three or more backticks, with any language name stuck to it) is a
-// mark of its own; only single backticks pair up into a code span. Without the
-// first branch, "줄에 ``` 를 … 위쪽 ``` 뒤에" pairs the inner backticks and
-// shows the words between the fences as code.
-const CODE_PART = /(`{3,}[^\s`]*|`[^`]+`)/g
+// Fences stand alone. A double delimiter can enclose literal single
+// backticks. Keep an unmatched double delimiter together as plain text.
+const CODE_PART = /(`{3,}[^\s`]*|``(?:[^`]|`(?!`))+``(?!`)|``|`(?:\\`|[^`])+`)/g
 
 /**
  * Shows `backtick` spans of a dictionary or data sentence as code, so a
@@ -17,8 +15,12 @@ export function InlineCode({ text }: { text: string }) {
       {parts.map((part, index) =>
         part.startsWith("```") ? (
           <code key={index}>{part}</code>
-        ) : part.length > 2 && part.startsWith("`") && part.endsWith("`") ? (
-          <code key={index}>{part.slice(1, -1)}</code>
+        ) : index % 2 && part.length > 2 ? (
+          <code key={index}>
+            {part.startsWith("``")
+              ? part.slice(2, -2).replace(/^ (.+) $/s, "$1")
+              : part.slice(1, -1).replaceAll("\\`", "`")}
+          </code>
         ) : (
           <Fragment key={index}>{part}</Fragment>
         ),

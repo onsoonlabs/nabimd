@@ -11,11 +11,13 @@ import { useRenderLabels } from "./useRenderLabels"
 import { useCarvedLines } from "../signatures/carvedLines"
 import { CarveForm, CarvedBoard } from "./CarvedLines"
 
+type SummaryResult = SheetResult | { passed: true }
+
 export type DoneSummary = {
   items: readonly PracticeItem[]
   /** Even the first unpassed sheet may have attempts from before a reload. */
   restored?: boolean
-  results: readonly (SheetResult | { passed: true } | undefined)[]
+  results: readonly (SummaryResult | undefined)[]
   /** Progress when the bundle started, to show what changed on the map. */
   before: LangProgress
 }
@@ -35,18 +37,20 @@ function changedMarks(
   return { tried, familiar }
 }
 
-function SummaryCard({ item, result }: { item: PracticeItem; result: SheetResult }) {
-  const { source, retriesBefore, previewLimit } = result
+function SummaryCard({ item, result }: { item: PracticeItem; result: SummaryResult }) {
   const { t } = useText()
+  const written = "source" in result
+  const source = written ? result.source : item.problem.target
+  const title = written ? item.problem.title : `${item.problem.title} · ${t("done.target")}`
   const titleId = useId()
   const labels = useRenderLabels()
   return (
     <li aria-labelledby={titleId} className="rd-done__card">
       <div className="rd-done__card-header">
         <h3 className="rd-panel__title" id={titleId}>
-          {item.problem.title}
+          {title}
         </h3>
-        {retriesBefore >= 1 ? (
+        {written && result.retriesBefore >= 1 ? (
           <button
             aria-label={t("done.rewriteLabel", { title: item.problem.title })}
             className="rd-btn rd-btn--ghost"
@@ -59,17 +63,21 @@ function SummaryCard({ item, result }: { item: PracticeItem; result: SheetResult
       </div>
       <div className="rd-done__card-body">
         <pre
-          aria-label={t("done.cardSource", { title: item.problem.title })}
+          aria-label={written ? t("done.cardSource", { title }) : title}
           className="rd-answer rd-done__source"
         >
           <code>{source}</code>
         </pre>
         <div
-          aria-label={t("done.cardRender", { title: item.problem.title })}
+          aria-label={t("done.cardRender", { title })}
           className="rd-doc rd-done__render"
           role="group"
         >
-          {previewLimit ? <p>{t(previewLimit)}</p> : <RenderedDocumentBody labels={labels} source={source} />}
+          {written && result.previewLimit ? (
+            <p>{t(result.previewLimit)}</p>
+          ) : (
+            <RenderedDocumentBody labels={labels} source={source} />
+          )}
         </div>
       </div>
     </li>
@@ -152,12 +160,8 @@ export function DoneScreen({
       {written.length > 0 ? <CarveForm onCarve={carve} /> : null}
       {written.length > 0 ? (
         <ul className="rd-done__cards" data-testid="done-cards">
-          {written.map(({ item, result }, index) => "source" in result ? (
+          {written.map(({ item, result }, index) => (
             <SummaryCard item={item} key={`${index}-${item.problem.id}`} result={result} />
-          ) : (
-            <li className="rd-done__card" key={item.problem.id}>
-              <h3 className="rd-panel__title">{item.problem.title}</h3>
-            </li>
           ))}
         </ul>
       ) : null}

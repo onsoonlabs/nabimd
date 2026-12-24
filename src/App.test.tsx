@@ -527,7 +527,7 @@ describe("practice session transitions", () => {
     expect(screen.getByTestId("rd-mine")).toHaveTextContent(message)
     await user.click(screen.getByTestId("next"))
     const cards = await screen.findByTestId("done-cards")
-    expect(cards.querySelector("code")?.textContent).toBe(source)
+    expect(cards.querySelector("li:last-child code")?.textContent).toBe(source)
     expect(cards).toHaveTextContent(message)
   })
 

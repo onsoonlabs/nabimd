@@ -27,6 +27,11 @@ it.each(["ko", "en"] as const)("offers another try only for a known retry in %s"
   const title = items[1]!.problem.title
   expect(within(cards[0]!).queryByRole("button")).toBeNull()
   expect(within(cards[2]!).queryByRole("button")).toBeNull()
+  const restored = items[2]!.problem
+  const label = lang === "ko" ? "목표 문서" : "Target document"
+  expect(cards[2]!).toHaveAccessibleName(`${restored.title} · ${label}`)
+  expect(cards[2]!.querySelector("pre")?.textContent).toBe(restored.target)
+  expect(within(cards[2]!).getByRole("group")).not.toBeEmptyDOMElement()
   const button = within(cards[1]!).getByRole("button")
   expect(button).toHaveAccessibleName(lang === "ko" ? `${title} 다시 쓰기` : `Write it again: ${title}`)
   expect(button.textContent).toBe(lang === "ko" ? "다시 쓰기" : "Write it again")

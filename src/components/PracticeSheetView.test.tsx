@@ -172,13 +172,10 @@ it("keeps both empty sections in repair while naming the first one", async () =>
   act(() => view.dispatch(view.state.replaceSelection("# ")))
   await click("check")
   expect(screen.getByTestId("rd-status")).toHaveTextContent("3번째 줄")
-  expect(screen.getByText("맞은 자리 1")).toBeInTheDocument()
-  expect(screen.getByText("다시 쓸 자리 2")).toBeInTheDocument()
   act(() => view.dispatch(view.state.replaceSelection("## ")))
   expect(screen.getByTestId("rd-status")).not.toHaveTextContent("다시 확인해 보자.")
   await click("check")
   expect(screen.getByTestId("rd-status")).toHaveTextContent("6번째 줄")
-  expect(screen.getByText("다시 쓸 자리 1")).toBeInTheDocument()
 })
 
 it("marks every subset of missing sections in Korean fill documents", () => {
@@ -208,13 +205,11 @@ it("marks every subset of missing sections in Korean fill documents", () => {
   }
 })
 
-it("counts the opening fence as correct and names only the empty eighth line", async () => {
+it("keeps the opening fence and names only the empty eighth line", async () => {
   const { click, view } = await openSheet("ko", "ko-code-block-moa-build")
   act(() => view.dispatch(view.state.replaceSelection("```")))
   await click("check")
   expect(screen.getByTestId("rd-status")).toHaveTextContent("8번째 줄")
-  expect(screen.getByText("맞은 자리 1")).toBeInTheDocument()
-  expect(screen.getByText("다시 쓸 자리 1")).toBeInTheDocument()
   expect(view.state.doc.line(5).text).toBe("```")
   expect(view.state.selection.main.head).toBe(view.state.doc.line(8).from)
 })
