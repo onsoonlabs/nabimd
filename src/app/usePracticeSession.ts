@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { Lang, TextKey } from "../i18n/text"
-import { type LangProgress, recordCheck } from "../progress/learning"
+import { type LangProgress, type LearningProgress, recordCheck } from "../progress/learning"
 import {
   createLearningStore,
   type LearningChange,
@@ -17,6 +17,10 @@ import type { SheetResult } from "./practiceSheet"
 import { navigate, type Route } from "./routes"
 import { pickForMark, pickMixed, pickTodayFive } from "./selection"
 import type { BankState } from "./useBank"
+
+function selectionProgress(progress: LearningProgress, lang: Lang) {
+  return { ...progress[lang], passedDocs: progress.collection?.docs }
+}
 
 // Retried and credited checks must not retain the sheet's draft.
 function checkChange(lang: Lang, check: Parameters<typeof recordCheck>[2]): LearningChange {
@@ -107,7 +111,7 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang, sa
       return
     }
     if (bank.status !== "ready") return
-    const langProgress = progressRef.current[lang]
+    const langProgress = selectionProgress(progressRef.current, lang)
     if (!inRun) {
       const key = session.singleKey(lang, target)
       if (single?.key === key) return
@@ -130,7 +134,7 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang, sa
     const day = localDay(new Date())
     if (run && run.lang === lang && run.index < run.items.length) return
     sequence.current += 1
-    const base = { id: sequence.current, lang, before: langProgress }
+    const base = { id: sequence.current, lang, before: progressRef.current[lang] }
     const saved = runStore.open(lang, bank.items, !!opening.current)
     if (saved) {
       setRun({ ...base, ...saved, restored: true })
@@ -170,7 +174,8 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang, sa
   const pickAnotherSingle = useCallback(() => {
     if (bank.status !== "ready" || !currentItem || !target || inRun) return
     const mark = currentItem.marks[0]
-    const item = pickForMark(bank.items, mark, progressRef.current[lang], [currentItem.problem.id])
+    const state = selectionProgress(progressRef.current, lang)
+    const item = pickForMark(bank.items, mark, state, [currentItem.problem.id])
     const nextRoute = { name: "practice" as const, mark }
     if (target.doc) navigate(nextRoute, { replace: true })
     sequence.current += 1
@@ -195,14 +200,15 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang, sa
     if (!inRun) return pickAnotherSingle()
     if (!run || bank.status !== "ready" || !currentItem) return
     const inRunIds = run.items.map((item) => item.problem.id)
+    const state = selectionProgress(progressRef.current, lang)
     const replacement = currentItem.mixed
       ? pickMixed(
           bank.items,
           run.items.slice(0, run.index),
-          progressRef.current[lang],
+          state,
           { avoidIds: inRunIds, skippedIds: run.skippedMixedIds },
         )
-      : pickForMark(bank.items, currentItem.marks[0], progressRef.current[lang], inRunIds)
+      : pickForMark(bank.items, currentItem.marks[0], state, inRunIds)
     if (!replacement) return
     sequence.current += 1
     setRun(session.replaceItem(run, replacement, sequence.current))

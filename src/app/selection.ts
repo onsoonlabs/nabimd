@@ -39,14 +39,21 @@ function pickRandom<T>(values: readonly T[], random: Random): T | undefined {
   return values[Math.min(values.length - 1, Math.floor(random() * values.length))]
 }
 
-/** Fresh documents first, then ones written recently, then any. */
+type SelectionProgress = LangProgress & { passedDocs?: readonly string[] }
+
+/** Avoid recent sheets when possible, then prefer unpassed sheets or the oldest pass. */
 function pickPreferringFresh(
   candidates: readonly PracticeItem[],
-  recent: ReadonlySet<string>,
+  progress: SelectionProgress,
   random: Random,
 ): PracticeItem | undefined {
-  const fresh = candidates.filter((item) => !recent.has(item.problem.id))
-  return pickRandom(fresh.length > 0 ? fresh : candidates, random)
+  const fresh = candidates.filter(({ problem }) => !progress.recentIds.includes(problem.id))
+  const pool = fresh.length ? fresh : candidates
+  const docs = progress.passedDocs ?? []
+  const order = pool.map(({ problem }) => docs.indexOf(`${problem.locale ?? "en"}:${problem.id}`))
+  // Unpassed sheets rank first (-1). Keep one draw per choice even for a single oldest sheet.
+  const earliest = Math.min(...order)
+  return pickRandom(pool.filter((_, i) => order[i] === earliest), random)
 }
 
 function sharesMark(item: PracticeItem, marks: readonly MarkId[]): boolean {
@@ -57,7 +64,7 @@ function sharesMark(item: PracticeItem, marks: readonly MarkId[]): boolean {
 export function pickMixed(
   items: readonly PracticeItem[],
   preceding: readonly PracticeItem[],
-  progress: LangProgress,
+  progress: SelectionProgress,
   { avoidIds, skippedIds = [] }: { avoidIds: readonly string[]; skippedIds?: readonly string[] },
   random: Random = Math.random,
 ): PracticeItem | undefined {
@@ -70,7 +77,7 @@ export function pickMixed(
   )
   const candidates = known.length > 0 ? known : apart.length > 0 ? apart : mixed
   const unseen = candidates.filter((item) => !skippedIds.includes(item.problem.id))
-  if (unseen.length) return pickPreferringFresh(unseen, new Set(progress.recentIds), random)
+  if (unseen.length) return pickPreferringFresh(unseen, progress, random)
   for (const id of skippedIds) {
     const skipped = candidates.find((item) => item.problem.id === id)
     if (skipped) return skipped
@@ -89,12 +96,11 @@ export function pickMixed(
  */
 export function pickTodayFive(
   items: readonly PracticeItem[],
-  progress: LangProgress,
+  progress: SelectionProgress,
   random: Random = Math.random,
 ): PracticeItem[] {
   const singles = items.filter((item) => !item.mixed)
   const hasMixed = items.some((item) => item.mixed)
-  const recent = new Set(progress.recentIds)
 
   const ranked = [...new Set(singles.map((item) => item.marks[0]))]
     .map((mark) => {
@@ -128,10 +134,10 @@ export function pickTodayFive(
     const ofMark = singles.filter((item) => item.marks[0] === mark)
     const unused = ofMark.filter((item) => !used.has(item.problem.id))
     const choice =
-      pickPreferringFresh(unused, recent, random) ??
+      pickPreferringFresh(unused, progress, random) ??
       pickPreferringFresh(
         ofMark.filter((item) => item.problem.id !== previous?.problem.id),
-        recent,
+        progress,
         random,
       )
     if (!choice) continue
@@ -168,20 +174,19 @@ export function pickTodayFive(
 export function pickForMark(
   items: readonly PracticeItem[],
   mark: MarkId,
-  progress: LangProgress,
+  progress: SelectionProgress,
   avoidIds: readonly string[] = [],
   random: Random = Math.random,
 ): PracticeItem | null {
-  const recent = new Set(progress.recentIds)
   const avoid = new Set(avoidIds)
   const dedicated = items.filter((item) => !item.mixed && item.marks[0] === mark)
   return (
     pickPreferringFresh(
       dedicated.filter((item) => !avoid.has(item.problem.id)),
-      recent,
+      progress,
       random,
     ) ??
-    pickRandom(dedicated, random) ??
+    pickPreferringFresh(dedicated, progress, random) ??
     null
   )
 }

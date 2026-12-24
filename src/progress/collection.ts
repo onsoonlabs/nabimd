@@ -57,7 +57,7 @@ export function award(
 ): Collection {
   const { ids, docs, days } = progress.collection ?? readCollection(null)
   const learned = pass ? [...new Set([...days, localDay(new Date(pass.at))])] : days
-  const unique = pass && docs.length < 100 ? [...new Set([...docs, pass.doc])] : docs
+  const unique = pass ? [...docs.filter((doc) => doc !== pass.doc), pass.doc].slice(-100) : docs
   const counts = (["ko", "en"] as const).map(
     (lang) =>
       MARKS.filter(
