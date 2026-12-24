@@ -1,5 +1,6 @@
+import userEvent from "@testing-library/user-event"
 import { fireEvent, render, screen } from "@testing-library/react"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { MARKS } from "../app/marks"
 import { LanguageProvider } from "../i18n/useText"
 import { GuideScreen } from "./GuideScreen"
@@ -42,4 +43,87 @@ it("shows the same guidance when selecting a mark in the practice dialog", () =>
   )
   fireEvent.click(screen.getByRole("link", { name: /굵게/ }))
   expect(screen.getByRole("heading", { name: title })).toBeInTheDocument()
+})
+
+it.each(["ko", "en"] as const)("searches the reference section in %s", (lang) => {
+  const { container } = render(
+    <LanguageProvider initialLang={lang}>
+      <GuideScreen embedded={lang === "en"} />
+    </LanguageProvider>,
+  )
+  const search = (value: string) => fireEvent.change(screen.getByRole("searchbox"), { target: { value } })
+  const names = () => Array.from(container.querySelectorAll("summary"), (item) => item.textContent)
+  const heading = lang === "ko" ? "더 알아 둘 기호" : "More marks"
+  const all = lang === "ko"
+    ? ["줄바꿈", "취소선", "목록 안의 목록", "가로줄", "기호 그대로 쓰기"]
+    : ["Line break", "Strikethrough", "Nested list", "Divider", "Literal marks"]
+  expect(MARKS).toHaveLength(12)
+  expect(screen.getAllByRole("link")).toHaveLength(12)
+  expect(names()).toEqual(all)
+  for (const [index, terms] of [
+    ["줄바꿈", "엔터", " Line BREAK "],
+    ["취소선", "~~"],
+    ["밑에 목록 하나 더", "nested list"],
+    ["---", "가로줄"],
+    ["\\\\", "escape"],
+  ].entries()) {
+    for (const term of terms) {
+      search(term)
+      expect(names()).toEqual([all[index]])
+      expect(screen.queryByRole("status")).toBeNull()
+      expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument()
+      expect(screen.queryByRole("link")).toBeNull()
+    }
+  }
+  search("\\")
+  expect(names()).toEqual([all[0], all[4]])
+  search("-")
+  expect(names()).toEqual([all[2], all[3]])
+  expect(screen.getAllByRole("link").length).toBeGreaterThan(0)
+  search("bold")
+  expect(screen.getAllByRole("link")).toHaveLength(1)
+  expect(screen.queryByText(heading)).toBeNull()
+  expect(screen.queryByRole("status")).toBeNull()
+  search("???")
+  expect(screen.getByRole("status")).toHaveTextContent(lang === "ko" ? "일치하는 기호가 없다." : "No marks found.")
+  expect(screen.queryByText(heading)).toBeNull()
+})
+
+it("keeps the native disclosure keyboard accessible and copies the two real spaces", async () => {
+  const user = userEvent.setup()
+  render(<LanguageProvider initialLang="ko"><GuideScreen /></LanguageProvider>)
+  await user.type(screen.getByRole("searchbox"), "엔터")
+  await user.tab()
+  const summary = screen.getByText("줄바꿈", { selector: "summary" })
+  expect(summary).toHaveFocus()
+  const details = summary.closest("details")!
+  expect(details.open).toBe(false)
+  // jsdom leaves the browser's Enter activation click to the test.
+  expect(fireEvent.keyDown(summary, { key: "Enter" })).toBe(true)
+  fireEvent.click(summary, { detail: 0 })
+  expect(details.open).toBe(true)
+  const copy = (await screen.findAllByRole("button", { name: "원문 복사" }))[2]!
+  const source = details.querySelectorAll("pre")[2]!
+  expect(details.querySelectorAll(".rd-doc br")).toHaveLength(2)
+  expect(source.querySelector(".guide-spaces")?.textContent).toBe("  ")
+  expect(source.textContent).toMatch(/\S  \n/)
+  const selection = window.getSelection()!
+  selection.selectAllChildren(source)
+  expect(selection.toString()).toBe("하나  \n둘")
+  await user.click(copy)
+  expect(await navigator.clipboard.readText()).toBe(source.textContent)
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("denied"))
+  await user.click(copy)
+  write.mockRestore()
+  expect(screen.getByLabelText("직접 선택해 복사")).toHaveValue(source.textContent)
+})
+
+it("keeps the practice mark's space toggle separate from the copied source", async () => {
+  const user = userEvent.setup()
+  const { container } = render(<LanguageProvider initialLang="ko"><GuideScreen mark="heading" /></LanguageProvider>)
+  expect(container.querySelectorAll("pre")).toHaveLength(1)
+  await user.click(screen.getByRole("checkbox", { name: "공백·줄바꿈 표시" }))
+  expect(screen.getByText("##·설치")).toBeInTheDocument()
+  await user.click(screen.getByRole("button", { name: "원문 복사" }))
+  expect(await navigator.clipboard.readText()).toBe("## 설치")
 })
