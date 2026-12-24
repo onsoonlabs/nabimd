@@ -1,7 +1,6 @@
 import {
   listApproved,
   logFailure,
-  type SignaturePayload,
   moderate,
   parseSignaturePayload,
   storeSignature,
@@ -319,13 +318,13 @@ async function handleSignatures(
     const stored = await storeSignature(env.NABIMD_DB, parsed.payload, now)
     if (stored) {
       const checking = moderate(env, parsed.payload, now).catch(() => {
-        console.error(JSON.stringify({ event: "signature_update_failed" }))
+        logFailure("signature_update_failed", "signature_write_failed")
       })
       if (ctx) ctx.waitUntil(checking)
       else await checking
     }
   } catch {
-    console.error(JSON.stringify({ event: "signature_insert_failed" }))
+    logFailure("signature_insert_failed", "signature_write_failed")
     return jsonResponse({ error: "board-unavailable" }, 503)
   }
   return jsonResponse({ accepted: true }, 201)
@@ -422,8 +421,8 @@ export default {
   ): Promise<void> {
     const now = Math.floor(Date.now() / 1_000)
     let firstFailure: Error | undefined
-    function report(event: string, error: unknown, line?: SignaturePayload) {
-      const message = logFailure(event, error, line)
+    function report(event: string, error: unknown) {
+      const message = logFailure(event, error)
       firstFailure ??= new Error(message)
     }
 
