@@ -1,11 +1,14 @@
-import { undo } from "@codemirror/commands"
+import { redo, undo } from "@codemirror/commands"
 import { EditorView } from "@codemirror/view"
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it } from "vitest"
 import { App } from "../App"
 import { koCardsByMark } from "../content/ko"
+import { markSlotsOf } from "../editor/markSlots"
 import { LANG_STORAGE_KEY } from "../i18n/text"
+import { emptyProgress } from "../progress/learning"
+import { LEARNING_STORAGE_KEY } from "../progress/learningStore"
 
 const problem = koCardsByMark.list[0]!.problem
 const guidance = "마지막으로 확인한 모습이다. 위의 목표와 비교한다."
@@ -25,6 +28,61 @@ async function openSheet(lang = "ko", doc?: string) {
     click: (id: string) => user.click(screen.getByTestId(id)),
   }
 }
+
+it("keeps the fill text and slots editable after undo from a saved blank page", async () => {
+  localStorage.setItem(LEARNING_STORAGE_KEY, JSON.stringify({ ...emptyProgress(), blankPage: true }))
+  const { view, click } = await openSheet("ko", "ko-heading-moa-memo-readme")
+  expect(view.state.doc.length).toBe(0)
+  await click("blank-page-toggle")
+  const starter = view.state.doc.toString()
+  expect(starter).toContain("모아 메모")
+  expect(markSlotsOf(view)).toHaveLength(3)
+  act(() => {
+    undo(view)
+  })
+  expect(view.state.doc.toString()).toBe(starter)
+  expect(markSlotsOf(view)).toHaveLength(3)
+  act(() => view.dispatch(view.state.replaceSelection("#")))
+  expect(view.state.doc.toString()).toBe("#" + starter)
+  act(() => {
+    expect(undo(view)).toBe(true)
+    expect(view.state.doc.toString()).toBe(starter)
+    expect(undo(view)).toBe(false)
+    expect(redo(view)).toBe(true)
+  })
+  expect(view.state.doc.toString()).toBe("#" + starter)
+})
+
+it("starts fresh on a fill–blank–fill round trip and keeps the next edited draft", async () => {
+  const { view, click, write } = await openSheet("ko", "ko-heading-moa-memo-readme")
+  const starter = view.state.doc.toString()
+  await click("blank-page-toggle")
+  expect(view.state.doc.toString()).toBe("")
+  act(() => {
+    expect(undo(view)).toBe(false)
+  })
+  write("draft")
+  act(() => {
+    expect(undo(view)).toBe(true)
+    expect(view.state.doc.toString()).toBe("")
+    expect(redo(view)).toBe(true)
+    expect(view.state.doc.toString()).toBe("draft")
+    expect(undo(view)).toBe(true)
+  })
+  await click("blank-page-toggle")
+  expect(view.state.doc.toString()).toBe(starter)
+  act(() => {
+    expect(redo(view)).toBe(false)
+    expect(undo(view)).toBe(false)
+  })
+  act(() => view.dispatch(view.state.replaceSelection("#")))
+  await click("blank-page-toggle")
+  expect(view.state.doc.toString()).toBe("#" + starter)
+  act(() => {
+    expect(undo(view)).toBe(true)
+  })
+  expect(view.state.doc.toString()).toBe(starter)
+})
 
 it("renders only the last check outside live feedback and removes retry guidance on pass", async () => {
   const { click, write } = await openSheet()

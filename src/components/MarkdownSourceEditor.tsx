@@ -140,6 +140,7 @@ export function MarkdownSourceEditor(props: MarkdownSourceEditorProps) {
   const tabEscapeHintId = useId()
   const onChangeRef = useRef(onChange)
   const onCheckRef = useRef(onCheck)
+  const historyCompartmentRef = useRef(new Compartment())
   const invisibleCompartmentRef = useRef(new Compartment())
   const blankGuideCompartmentRef = useRef(new Compartment())
   const markSlotCompartmentRef = useRef(new Compartment())
@@ -162,7 +163,7 @@ export function MarkdownSourceEditor(props: MarkdownSourceEditorProps) {
       parent: mount,
       doc: value,
       extensions: [
-        history(),
+        historyCompartmentRef.current.of(history()),
         placeholder(placeholderText),
         wonSignToBacktick(),
         flaggedLines(),
@@ -235,9 +236,16 @@ export function MarkdownSourceEditor(props: MarkdownSourceEditorProps) {
     }
   }, [])
 
+  const markSlotsMounted = useRef(markSlotSource)
+  const fill = markSlotSource !== null
   useLayoutEffect(() => {
     const view = viewRef.current
     if (!view) return
+
+    // Only a change of the actual slot lock starts a new draft. A preference
+    // change can leave an edited draft in place, with its history intact.
+    const modeChanged = fill !== (markSlotsMounted.current !== null)
+    if (modeChanged) pendingLocalValuesRef.current = []
 
     const currentValue = view.state.doc.toString()
     const echoedValueIndex = pendingLocalValuesRef.current.lastIndexOf(value)
@@ -245,15 +253,21 @@ export function MarkdownSourceEditor(props: MarkdownSourceEditorProps) {
       pendingLocalValuesRef.current.splice(0, echoedValueIndex + 1)
       if (currentValue !== value) return
     }
-    if (currentValue === value) return
+    if (currentValue === value && !modeChanged) return
 
     pendingLocalValuesRef.current = []
 
     view.dispatch({
       changes: { from: 0, to: view.state.doc.length, insert: value },
       annotations: externalChange.of(true),
+      // Remove both undo and redo while installing the new starter. Same-mode
+      // replacements still go through the existing history.
+      effects: modeChanged ? historyCompartmentRef.current.reconfigure([]) : undefined,
     })
-  }, [value])
+    if (modeChanged) {
+      view.dispatch({ effects: historyCompartmentRef.current.reconfigure(history()) })
+    }
+  }, [value, fill])
 
   useEffect(() => {
     const view = viewRef.current
@@ -282,8 +296,7 @@ export function MarkdownSourceEditor(props: MarkdownSourceEditorProps) {
   // Switching between fill mode and a blank page swaps the lock in or out.
   // The draft is replaced first (the layout effect above), so the slots are
   // found in the text the learner now sees.
-  const markSlotsMounted = useRef(markSlotSource)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const view = viewRef.current
     if (!view || markSlotsMounted.current === markSlotSource) return
     markSlotsMounted.current = markSlotSource
