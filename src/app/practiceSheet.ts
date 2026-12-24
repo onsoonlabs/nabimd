@@ -23,6 +23,8 @@ export type HintStep = 0 | 1 | 2
 export type SheetVerdict =
   | {
       kind: "retry"
+      /** The last check, until the learner resets or undoes the draft. */
+      source: string | null
       /** Grows with every check so the editor can re-flag the same line. */
       id: number
       /** The authored feedback, used when the engine gives no key. */
@@ -135,6 +137,7 @@ export type PracticeSheet = {
   /** Present only on the second hint step in fill mode. */
   blankGuides: MarkdownBlankGuideSource | null
   changeDraft: (value: string) => void
+  clearRetryPreview: () => void
   check: () => void
   advanceHint: () => void
   showAnswer: () => void
@@ -215,6 +218,7 @@ export function usePracticeSheet(
     setVerdict({
       kind: "retry",
       id,
+      source: draft.trim() ? draft : null,
       message: evaluation.message,
       messageKey: evaluation.messageKey,
       lines: failureLines(problem, evaluation, draft),
@@ -230,6 +234,12 @@ export function usePracticeSheet(
     setVerdict((current) => (current?.kind === "pass" ? null : current))
   }, [])
 
+  const clearRetryPreview = useCallback(() => {
+    setVerdict((current) =>
+      current?.kind === "retry" && current.source !== null ? { ...current, source: null } : current,
+    )
+  }, [])
+
   const setBlankPage = useCallback(
     (blank: boolean) => {
       options.onBlankPageChange(blank)
@@ -237,8 +247,9 @@ export function usePracticeSheet(
       setStartedBlank(blank)
       draftRef.current = startingDraft(guides, blank)
       setDraft(draftRef.current)
+      clearRetryPreview()
     },
-    [options, guides, startedBlank],
+    [options, guides, startedBlank, clearRetryPreview],
   )
 
   return {
@@ -254,6 +265,7 @@ export function usePracticeSheet(
     markSlots: startedBlank ? null : guides,
     blankGuides: hintStep === 2 && !startedBlank ? guides : null,
     changeDraft,
+    clearRetryPreview,
     check,
     advanceHint: useCallback(() => setHintStep((step) => ((step + 1) % 3) as HintStep), []),
     showAnswer: useCallback(() => setAnswerShown(true), []),

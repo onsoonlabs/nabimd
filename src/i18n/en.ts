@@ -209,6 +209,8 @@ export const en: Readonly<Record<TextKey, string>> = {
   "practice.slotsRedo": "{count} to redo",
   "practice.editor": "Your Markdown",
   "practice.mine": "What you wrote",
+  "practice.lastCheck": "This is how your last check renders. Compare it with the goal above.",
+  "practice.expandGoal": "Select “{button}” to see the whole goal.",
   "practice.answer": "Answer source",
   "practice.loading": "Loading documents…",
   "practice.empty": "There is no document for this mark yet.",
