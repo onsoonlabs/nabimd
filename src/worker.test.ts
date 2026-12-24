@@ -306,6 +306,8 @@ describe("Cloudflare worker", () => {
     for (const [body, reason] of [
       [{ id, initials: "", message: "visit nabi.com", website: "" }, "contact"],
       [{ id, initials: "", message: "010 1234 5678", website: "" }, "contact"],
+      [{ id, initials: "", message: "@나비선생", website: "" }, "contact"],
+      [{ id, initials: "", message: "０１０１２３４５６７", website: "" }, "contact"],
       [{ id, initials: "ABCD", message: "hi", website: "" }, "initials"],
       [{ id, initials: "", message: "가".repeat(21), website: "" }, "message"],
     ] as const) {

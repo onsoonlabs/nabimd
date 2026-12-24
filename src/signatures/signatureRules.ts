@@ -56,8 +56,19 @@ export type SignatureProblem = "initials" | "message" | "contact"
 // A line pointing somewhere else or carrying contact details is refused
 // before any model sees it: links, e-mail addresses, bare domains, handles
 // and runs of seven or more digits (phone and account numbers).
+// Only the last character before the dot is needed to spot a domain.
 const contactPattern =
-  /https?:|www\.|\S@\S|@\w{2,}|\b[\w-]+\.(?:com|net|org|io|kr|co|me|app|dev|xyz|gg|ly|to|link|site|shop)\b|(?:\d[\s.-]?){7,}/i
+  /https?:|www\.|\S@\S|@[\p{L}\p{N}_]{2}|[\p{L}\p{N}_-]\.(?:com|net|org|io|kr|co|me|app|dev|xyz|gg|ly|to|link|site|shop)\b/iu
+
+function containsContact(text: string): boolean {
+  // Keep original matches too: folding can remove an existing word boundary.
+  if (contactPattern.test(text)) return true
+  const folded = text.normalize("NFKC").replace(/[\u200C\u200D\p{M}]/gu, "")
+  if (contactPattern.test(folded)) return true
+  // A slash is left alone: 2026/12/25 and 100/100 are scores and dates.
+  const compact = folded.replace(/[\s.\p{Dash}ー·・ᆞ()]/gu, "")
+  return /\p{Nd}{7}/u.test(compact)
+}
 
 export function signatureProblem(
   initials: string,
@@ -79,6 +90,6 @@ export function signatureProblem(
   ) {
     return "message"
   }
-  if (contactPattern.test(message) || contactPattern.test(initials)) return "contact"
+  if (containsContact(message) || containsContact(initials)) return "contact"
   return null
 }

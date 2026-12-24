@@ -36,6 +36,27 @@ describe("carved line rules", () => {
     }
   })
 
+  it.each([
+    "@나비선생", "＠ｎａ", "＠나비", "@山田", "@علي", "@나_",
+    "@나\u200C비", "나＠집", "나비.com", "나비．ｋｒ", "ｗｗｗ．나비",
+    "０１０１２３４５６７", "０1２3４5６", "٠١٢٣٤٥٦", "१२३४५६७",
+    "1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣", "123\u200D45\u200C67", "12\u030134567",
+    "123  (45) 67", "123·4567", "123・4567", "2026.12.25",
+    ...[..."‐‑–—−ー"].map((dash) => `123${dash}4567`),
+  ])("refuses contact details in %s", (line) => {
+    expect(signatureProblem("", line)).toBe("contact")
+  })
+
+  it.each([
+    "3번 만에 성공", "2026년 첫 글", "2026년 12월 25일", "100% 이해!!!!!!!!!!",
+    "1, 2, 3 다 했다", "5장 연속 3일째", "10분 20초 걸림", "@_@ 어렵다", "@ㅅ@",
+    "ㅋㅋㅋㅋㅋㅋㅋㅋ", "드디어...끝.", "# 제목 끝!", "👨‍👩‍👧 같이 했다", "1️⃣2️⃣3️⃣ 완료",
+    "가.나.다", "v2.0 도전", "nailed it on try 3", "24/7 markdown", "level 1 → 2",
+    "@나", "2026/12/25 완주", "100/100 100점", "5/5 다섯 번째", "１２３-４５６", "1234번 5678",
+  ])("allows everyday text in %s", (line) => {
+    expect(signatureProblem("", line)).toBeNull()
+  })
+
   it("puts my own unapproved lines on my board, newest first, once each", () => {
     const approved = [
       { id: "a", initials: "AA", message: "old", createdAt: 1 },
