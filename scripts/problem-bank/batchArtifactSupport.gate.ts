@@ -4,7 +4,16 @@ import { resolve } from "node:path"
 import { describe, expect, it, onTestFinished } from "vitest"
 import policy from "../../curriculum/problem-bank/engine-contract-policy.json"
 import { provenanceErrors } from "./batchArtifactSupport"
-import { sealReview } from "./batchPipeline.mjs"
+import {
+  expectDriftErrorsInOrder,
+  expectReviewErrorsInOrder,
+} from "./batchArtifactAssertions"
+import { sealEditorial, sealReview } from "./batchPipeline.mjs"
+import {
+  buildHeadingBatch002Artifacts,
+  checkHeadingBatch002State,
+  readCommittedHeadingBatch002,
+} from "./headingBatch002Support"
 import {
   buildImageBatch029Artifacts,
   buildImageBatch029Publication,
@@ -20,6 +29,69 @@ import {
 
 const repositoryRoot = process.cwd()
 const NONEXISTENT_SHA = "0".repeat(40)
+
+describe("sealed authored batch evidence", async () => {
+  const computed = await buildHeadingBatch002Artifacts({ repositoryRoot })
+  const sealed = await readCommittedHeadingBatch002({ repositoryRoot })
+
+  it.each([
+    [0, "awaiting-independent-review"],
+    [1, "awaiting-second-independent-review"],
+    [2, "awaiting-editorial"],
+  ] as const)("preserves the prior bank with %i reviews", (count, status) => {
+    const committed = {
+      ...sealed,
+      reviews: sealed.reviews.slice(0, count),
+      editorial: null,
+      summary: null,
+      runtimeProjections: computed.priorRuntimeProjections,
+      tracker: computed.priorTracker,
+    }
+    expect(checkHeadingBatch002State({ computed, committed })).toEqual({
+      status,
+      errors: [],
+      committedIndependentReviews: count,
+    })
+  })
+
+  it("reports duplicate IDs and stale scope before digest and verdict errors", () => {
+    expectReviewErrorsInOrder(sealed, (committed) =>
+      checkHeadingBatch002State({ computed, committed }),
+    )
+  })
+
+  it("rejects a sealed extra verdict for an unknown candidate", () => {
+    const committed = structuredClone(sealed)
+    const review = committed.reviews[0]
+    review.verdicts.push({ ...review.verdicts[0], candidateId: "unknown" })
+    committed.reviews[0] = sealReview(review)
+    expect(checkHeadingBatch002State({ computed, committed })).toEqual({
+      status: "invalid-review-evidence",
+      errors: [`Unknown review verdict: unknown@1/${review.reviewerId}`],
+      committedIndependentReviews: 2,
+    })
+  })
+
+  it("fails closed after a sealed editorial rejection", () => {
+    const committed = structuredClone(sealed)
+    const decision = committed.editorial.decisions[0]
+    decision.status = "rejected"
+    committed.editorial = sealEditorial(committed.editorial, committed.reviews)
+    expect(checkHeadingBatch002State({ computed, committed })).toEqual({
+      status: "invalid-editorial-evidence",
+      errors: [
+        `Batch ${sealed.normalized.batchId} is fail-closed after editorial rejection: ${decision.candidateId}`,
+      ],
+      committedIndependentReviews: 2,
+    })
+  })
+
+  it("reports each mechanical drift in artifact order", () => {
+    expectDriftErrorsInOrder(sealed, (committed) =>
+      checkHeadingBatch002State({ computed, committed }),
+    )
+  })
+})
 
 describe("regression engine contract", () => {
   async function copySeedInputs() {
@@ -178,13 +250,21 @@ describe("issue #170: reviewedHead/sourceBuzzEventId provenance gate", () => {
   it("rejects an empty reviewedHead", async () => {
     const computed = await buildImageBatch029Artifacts({ repositoryRoot })
     const committed = structuredClone(await readCommittedImageBatch029({ repositoryRoot }))
-    committed.reviews[0].reviewedHead = ""
+    const review = committed.reviews[0]
+    review.reviewedHead = ""
+    const missing = review.verdicts.shift()
+    review.verdicts.push({ ...missing, candidateId: "unknown" })
     const state = checkImageBatch029State({ computed, committed })
-    expect(
-      state.errors.some((error) =>
-        error.includes("reviewedHead must be a 40-character lowercase hex string"),
-      ),
-    ).toBe(true)
+    expect(state).toEqual({
+      status: "invalid-review-evidence",
+      errors: [
+        `Stale review digest: ${review.reviewerId}`,
+        `Review ${review.reviewerId} reviewedHead must be a 40-character lowercase hex string`,
+        `Unknown review verdict: unknown@${missing.revision}/${review.reviewerId}`,
+        `Review ${review.reviewerId} requires one verdict for ${missing.candidateId}`,
+      ],
+      committedIndependentReviews: 2,
+    })
   })
 
   it("rejects a reviewedHead of the wrong length (a valid commit truncated by one char)", async () => {
