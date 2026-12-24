@@ -16,9 +16,13 @@ is resolved. I'm happy to credit you in the fix if you'd like.
 
 ## Scope
 
-Nabi Markdown runs learning exercises in your browser, without accounts. The
-document you are writing stays in the page's memory and is not stored or sent;
-it is gone when you leave the document or close the tab.
+Nabi Markdown runs learning exercises in your browser, without accounts. Practice
+text stays in page memory. In today's five, the page keeps each sheet's last checked
+text for the summary even if you leave the exercise. Replacing a sheet or
+starting a fresh set drops the corresponding text from the active set.
+The previous summary stays until you finish another set.
+Clearing progress or changing the saved language clears both. Reloading
+the page or closing the tab discards the text. It is never saved or sent.
 
 Quiz answers, guide searches and conversion text stay in page memory. Only
 an explicit share action sends the score and a fixed test link to the device's
@@ -33,7 +37,7 @@ windows), progress lives in memory for the visit instead.
 |---|---|---|
 | `onsoon-lang` | Screen language, `ko` or `en`. Shared with the Onsoon Labs hub on the same site | When you switch language |
 | `nabimd.learning.v1` | Per language and per mark: tries, passes and the time of the last try; the ids of recent documents; whether new documents start blank, unlocked butterfly IDs, up to 100 distinct passed document keys and local practice dates | After each check; cleared by Settings → Clear progress |
-| `nabimd.run.v1` | Five document IDs, current position and pass flags for the local day and language | Updated during practice. Cleared on completion, language change or clearing progress. Starts fresh the next day |
+| `nabimd.run.v1` | Five document IDs, current position and pass flags for the local day and language | Updated during practice. Cleared on completion, language change or clearing progress. The app checks the local date when reopening a saved set |
 | `nabimd.consent.v1` | Your choice in the cookie settings: visit statistics on or off | When you choose in the banner or in Cookie settings |
 | `nabimd.sound-muted` | Whether sound effects are off | When you turn sound on or off |
 | `nabimd.signatures.v1` | Up to 10 lines you carved on the board (id, initials, line, time), so you see them before they are checked | When you carve a line |
@@ -72,14 +76,22 @@ for the activation condition, filters, and limits of this notice.
 After finishing five documents a learner may carve initials (up to 3 letters
 or digits) and one line (up to 20 characters) on a public board. The line is
 stored in D1 (`signatures`: id, initials, line, status, check count and
-timestamps; no IP address, cookie or visitor id) and is shown to others only
-after an automatic check approves it. The check sends only the initials and
-the line to a language model on Cloudflare Workers AI (`@cf/google/gemma-4-26b-a4b-it`),
-which answers allow or block; nobody reviews lines by hand. Links, e-mail
-addresses, handles and long digit runs are refused before the model sees them.
-Lines the model cannot settle stay hidden from others and are checked again by
-the daily job; refused lines are deleted after 30 days; approved lines stay on
-the board. The IP address is used only for rate limiting.
+timestamps; no IP address, cookie or visitor id) and the public list shows
+only the 12 most recent approved lines by creation time. The browser keeps
+a separate copy of your last 10 lines, even before approval.
+
+The app rejects common patterns for links, email addresses, @handles and
+long digit sequences. A number spelled out in words or a handle without
+`@` can pass, be stored and reach Cloudflare Workers AI for review.
+Please leave out contact details.
+
+The Worker sends only the initials and line to the model
+(`@cf/google/gemma-4-26b-a4b-it`). The daily job repeats the contact check
+before each retry. Each line gets at most five attempts, including the first.
+Nobody reviews lines by hand. Undecided lines stay hidden from others. Undecided
+and approved lines have no automatic deletion deadline.
+The daily job deletes rejected lines once 30 days have passed
+since creation. IP addresses are used only for rate limiting.
 
 Earlier releases offered a private Summary note instead; the app no longer
 shows that form, and the worker keeps accepting and expiring existing notes as
@@ -114,8 +126,12 @@ security@overwater.app)으로 알려주세요. 1인 유지보수 프로젝트라
 시간이 걸릴 수 있지만, 접수된 신고는 반드시 읽고 해결까지 진행 상황을
 공유합니다.
 
-학습은 계정 없이 브라우저에서 실행됩니다. 지금 쓰고 있는 문서는 화면의 메모리에만
-있고 저장하거나 보내지 않습니다. 문서를 떠나거나 탭을 닫으면 사라집니다.
+학습은 계정 없이 브라우저에서 실행됩니다. 연습 글은 페이지 메모리에만
+두고 저장하거나 보내지 않습니다. 오늘의 다섯 장에서는 연습 화면을 떠나도 각 장에서
+마지막으로 확인한 글을 요약용으로 남깁니다. 한 장을 교체하거나 다섯 장을 새로
+시작하면 바뀐 장의 글은 지웁니다. 이전 요약은 다음 다섯 장을 마칠 때까지 남습니다.
+진도를 지우거나 저장된 언어를 바꾸면 둘 다 지웁니다. 새로고침하거나 탭을 닫으면
+글은 복원되지 않습니다.
 
 1분 테스트 답안, 사전 검색어, 변환할 글은 화면 메모리에서만 처리합니다. 결과를
 직접 공유할 때 점수와 고정된 테스트 링크만 기기의 공유창에 넘깁니다. 복사를
@@ -129,7 +145,7 @@ security@overwater.app)으로 알려주세요. 1인 유지보수 프로젝트라
 |---|---|---|
 | `onsoon-lang` | 화면 언어(`ko` 또는 `en`). 같은 사이트의 Onsoon Labs 허브와 함께 씁니다 | 언어를 바꿀 때 |
 | `nabimd.learning.v1` | 언어별·기호별 시도 수, 통과 수, 마지막 시도 시각, 최근 문서 id, 빈 종이 설정, 얻은 나비 ID, 통과한 서로 다른 문서 키 최대 100개, 학습한 현지 날짜 | 확인할 때마다. 설정 → 진도 지우기로 지웁니다 |
-| `nabimd.run.v1` | 현지 날짜와 언어에 맞는 오늘의 다섯 장 문서 ID, 현재 번호, 각 장의 통과 여부 | 연습 중에 갱신합니다. 완료하거나 언어를 바꾸거나 진도를 지우면 삭제합니다. 다음 날에는 새로 시작합니다 |
+| `nabimd.run.v1` | 현지 날짜와 언어에 맞는 오늘의 다섯 장 문서 ID, 현재 번호, 각 장의 통과 여부 | 연습 중에 갱신합니다. 완료하거나 언어를 바꾸거나 진도를 지우면 삭제합니다. 저장한 다섯 장을 다시 열 때 현지 날짜를 확인합니다 |
 | `nabimd.consent.v1` | 쿠키 설정에서 고른 것(방문 통계 켬·끔) | 배너나 쿠키 설정에서 고를 때 |
 | `nabimd.sound-muted` | 효과음을 껐는지 | 소리를 켜거나 끌 때 |
 | `nabimd.signatures.v1` | 보드에 새긴 한마디 최대 10개(id, 이니셜, 한마디, 시각). 검사 전에도 본인에게 보이게 합니다 | 한마디를 새길 때 |
@@ -163,13 +179,20 @@ security@overwater.app)으로 알려주세요. 1인 유지보수 프로젝트라
 
 다섯 장을 마친 학습자는 공개 보드에 이니셜(글자·숫자 3자까지)과 한마디(20자까지)를
 새길 수 있습니다. 한마디는 D1(`signatures`: id, 이니셜, 한마디, 상태, 검사 횟수,
-시각. IP 주소·쿠키·방문자 id는 없음)에 저장되고, 자동 검사가 승인한 뒤에만 다른
-사람에게 보입니다. 검사는 이니셜과 한마디만 Cloudflare Workers AI의 언어 모델
-(`@cf/google/gemma-4-26b-a4b-it`)에 보내 허용·차단 답을 받습니다. 사람이 직접
-검토하지 않습니다. 링크, 이메일 주소, 계정 핸들, 긴 숫자열은 모델에 보내기 전에
-거부합니다. 모델이 판정하지 못한 한마디는 다른 사람에게 보이지 않고 일일 작업이
-다시 검사합니다. 거부된 한마디는 30일 뒤 지우고, 승인된 한마디는 보드에 남습니다.
-IP 주소는 과다 전송 제한에만 씁니다.
+시각. IP 주소·쿠키·방문자 id는 없음)에 저장됩니다. 공개 목록에는 승인된 글 중
+작성 시각이 가장 최근인 12개만 나옵니다. 브라우저에는 승인 전에도 내가 새긴 최근
+한마디 10개를 별도로 보관합니다.
+
+흔한 형태의 링크·이메일·계정명(@아이디)·긴 숫자열은 미리 거부합니다. 말로 풀어 쓴
+번호나 `@` 없는 계정명은 이 검사를 통과해 저장되고 Cloudflare Workers AI 심사에
+넘어갈 수 있습니다. 연락처는 쓰지 마세요.
+
+Worker는 이니셜과 한마디만 모델(`@cf/google/gemma-4-26b-a4b-it`)에 보냅니다.
+매일 재심사할 때도 같은 연락처 검사를 먼저 합니다. 첫 심사를 포함해 총 5회까지
+심사합니다. 사람이 직접 검토하지 않습니다. 그래도 판정이 나지 않은 글은 다른 사람에게
+보이지 않은 채 남습니다. 판정이 나지 않은 글과 승인된 글에는 자동 삭제 기한이 없습니다.
+거부된 글은 작성 후 30일이 지나면 매일 작업에서 삭제합니다. IP 주소는 과다 전송
+제한에만 씁니다.
 
 예전 버전은 대신 Summary에서 비공개 소감을 받았습니다. 지금 앱은 그 양식을 보여
 주지 않으며, Worker는 남은 소감을 아래 정책대로 계속 받고 만료시킵니다.

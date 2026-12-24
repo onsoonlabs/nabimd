@@ -32,7 +32,7 @@ export function CarveForm({
   if (carved) {
     return (
       <p aria-live="polite" className="rd-carve__done" data-testid="carve-done">
-        {t("carve.done")}
+        {t(import.meta.env.PROD ? "carve.done" : "carve.local")}
       </p>
     )
   }
@@ -108,7 +108,7 @@ export function CarveForm({
       </div>
       <div className="rd-carve__foot">
         <p className="rd-carve__privacy" id={privacyId}>
-          {t("carve.privacy")}
+          {t(import.meta.env.PROD ? "carve.privacy" : "carve.local")}
         </p>
         <span aria-live="polite" className="rd-carve__count">
           {t("carve.count", {
