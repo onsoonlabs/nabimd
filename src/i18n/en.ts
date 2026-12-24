@@ -289,6 +289,7 @@ export const en: Readonly<Record<TextKey, string>> = {
   "settings.clearConfirm": "This removes all progress, butterflies and practice days kept in this browser.",
   "settings.clearYes": "Clear it",
   "settings.clearNo": "Keep it",
+  "settings.clearFailed": "Some progress remains. Try again.",
   "settings.cleared": "Progress cleared.",
   "sound.on": "Sound on",
   "sound.off": "Sound off",

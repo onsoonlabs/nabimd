@@ -292,6 +292,7 @@ export const ko = {
   "settings.clearConfirm": "이 브라우저의 진도와 도감, 학습일을 모두 지운다.",
   "settings.clearYes": "지운다",
   "settings.clearNo": "그대로 둔다",
+  "settings.clearFailed": "진도를 다 지우지 못했다. 다시 시도한다.",
   "settings.cleared": "진도를 지웠다.",
   "sound.on": "소리 켜짐",
   "sound.off": "소리 꺼짐",

@@ -102,6 +102,16 @@ describe("one run store per tab", () => {
     expect(storage.getItem(key)).toBeNull()
   })
 
+  it("keeps the original snapshot after a failed clear without adopting another tab's save", () => {
+    const { storage, first, second } = twoTabs()
+    vi.spyOn(storage, "removeItem").mockImplementation(() => { throw new Error("blocked") })
+    expect(first.clear()).toBe(false)
+    first.save(run(2))
+    expect(second.clear()).toBe(false)
+    second.save(run(1))
+    expect(JSON.parse(storage.getItem(key)!)).toMatchObject({ index: 2 })
+  })
+
   it("keeps an unchanged in-memory run across midnight but expires it on reload", () => {
     const { first, storage } = twoTabs()
     const yesterday = { ...run(2), day: "2000-01-01" }

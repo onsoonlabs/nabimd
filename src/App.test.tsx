@@ -387,6 +387,70 @@ describe("practice", () => {
 })
 
 describe("progress and consent", () => {
+  it.each([
+    { learningFails: true, runFails: true },
+    { learningFails: true, runFails: false },
+    { learningFails: false, runFails: true },
+  ])("reports only a verified clear and allows retry: %o", async ({ learningFails, runFails }) => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    await waitFor(editorView)
+    await passCurrent(user)
+    const learningKey = "nabimd.learning.v1"
+    const runKey = "nabimd.run.v1"
+    const learning = localStorage.getItem(learningKey)
+    const run = localStorage.getItem(runKey)
+    const remove = localStorage.removeItem.bind(localStorage)
+    const spy = vi.spyOn(localStorage, "removeItem").mockImplementation((key) => {
+      if (learningFails && (key === learningKey || runFails)) throw new Error("blocked")
+      if (key === runKey && runFails) return
+      remove(key)
+    })
+    try {
+      await user.click(screen.getByTestId("settings"))
+      await user.click(screen.getByTestId("clear-progress"))
+      await user.click(screen.getByTestId("clear-progress-confirm"))
+    } finally {
+      spy.mockRestore()
+    }
+    expect(screen.queryByText("진도를 지웠다.")).not.toBeInTheDocument()
+    expect(screen.getByRole("alert")).toHaveTextContent("진도를 다 지우지 못했다.")
+    expect(localStorage.getItem(learningKey)).toBe(learningFails ? learning : null)
+    expect(localStorage.getItem(runKey)).toBe(runFails ? run : null)
+    if (runFails) {
+      expect(screen.getByTestId("next")).toBeEnabled()
+    } else {
+      expect(screen.getByTestId("mark-map").querySelector('[data-state="tried"]')).toBeTruthy()
+    }
+
+    await user.click(screen.getByTestId("clear-progress-confirm"))
+    expect(screen.getByText("진도를 지웠다.")).toBeInTheDocument()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(screen.getByTestId("mark-map").querySelector('[data-state="tried"]')).toBeNull()
+    expect(localStorage.getItem(learningKey)).toBeNull()
+    expect(localStorage.getItem(runKey)).toBeNull()
+  })
+
+  it("still checks a remaining run after reload when removal is blocked", async () => {
+    const user = userEvent.setup()
+    localStorage.setItem("nabimd.run.v1", "{}")
+    const spy = vi.spyOn(localStorage, "removeItem").mockImplementation(() => {
+      throw new Error("blocked")
+    })
+    try {
+      await renderReady("/")
+      await user.click(screen.getByTestId("settings"))
+      await user.click(screen.getByTestId("clear-progress"))
+      await user.click(screen.getByTestId("clear-progress-confirm"))
+      expect(screen.queryByText("진도를 지웠다.")).not.toBeInTheDocument()
+      const panelId = screen.getByTestId("settings").getAttribute("aria-controls")!
+      const settings = within(document.getElementById(panelId)!)
+      expect(settings.getByRole("alert")).toHaveTextContent("진도를 다 지우지 못했다.")
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it("keeps the map across a reload and clears it from settings", async () => {
     const user = userEvent.setup()
     const grocery = listCard

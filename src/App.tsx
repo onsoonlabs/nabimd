@@ -167,12 +167,16 @@ function Shell({ route }: { route: Route }) {
   }, [])
 
   const clearProgress = useCallback(() => {
-    clearLearning(storage)
-    runStore.clear()
-    resetRun()
-    setReward(undefined)
-    lastStored.current = emptyProgress()
-    setLearning(lastStored.current)
+    const learningCleared = clearLearning(storage)
+    const runCleared = runStore.clear()
+    if (runCleared) resetRun()
+    if (learningCleared) {
+      credited.current = ""
+      setReward(undefined)
+      lastStored.current = emptyProgress()
+      setLearning(lastStored.current)
+    }
+    return learningCleared && runCleared
   }, [resetRun, runStore, storage])
 
   const previousLang = useRef(lang)
