@@ -3,7 +3,7 @@ import type { MarkId } from "./app/marks"
 import type { PracticeItem } from "./app/practiceItem"
 import type { SheetResult } from "./app/practiceSheet"
 import { navigate, type Route, useRoute } from "./app/routes"
-import { pickForMark, pickTodayFive, RUN_SIZE } from "./app/selection"
+import { pickForMark, pickMixed, pickTodayFive, RUN_SIZE } from "./app/selection"
 import { type BankState, useBank } from "./app/useBank"
 import { ButterflyIcon, CollectionScreen } from "./components/CollectionScreen"
 import { GuideScreen } from "./components/GuideScreen"
@@ -40,6 +40,7 @@ type Run = {
   day: string
   id: number
   lang: Lang
+  skippedMixedIds?: string[]
   items: PracticeItem[]
   index: number
   results: (SheetResult | { passed: true } | undefined)[]
@@ -324,7 +325,12 @@ function Shell({ route }: { route: Route }) {
     if (!run || bank.status !== "ready" || !currentItem) return
     const inRunIds = run.items.map((item) => item.problem.id)
     const replacement = currentItem.mixed
-      ? (bank.items.find((item) => item.mixed && !inRunIds.includes(item.problem.id)) ?? null)
+      ? pickMixed(
+          bank.items,
+          run.items.slice(0, run.index),
+          progressRef.current[lang],
+          { avoidIds: inRunIds, skippedIds: run.skippedMixedIds },
+        )
       : pickForMark(bank.items, currentItem.marks[0], progressRef.current[lang], inRunIds)
     if (!replacement) return
     const items = [...run.items]
@@ -332,7 +338,13 @@ function Shell({ route }: { route: Route }) {
     sequence.current += 1
     const results = [...run.results]
     results[run.index] = undefined
-    setRun({ ...run, id: sequence.current, items, results })
+    const skippedMixedIds = currentItem.mixed
+      ? [
+          ...(run.skippedMixedIds ?? []).filter((id) => id !== replacement.problem.id),
+          currentItem.problem.id,
+        ]
+      : run.skippedMixedIds
+    setRun({ ...run, id: sequence.current, items, results, skippedMixedIds })
   }, [bank, currentItem, inRun, lang, run])
 
   const startRun = useCallback((key?: string) => {

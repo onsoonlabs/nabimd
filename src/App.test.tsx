@@ -2,6 +2,7 @@ import { EditorView } from "@codemirror/view"
 import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { englishItems } from "./app/bankEn"
 import { koCards, koCardsByMark } from "./content/ko"
 import { LANG_STORAGE_KEY } from "./i18n/text"
 import { reportUsage } from "./usage/reportUsage"
@@ -94,6 +95,41 @@ describe("home", () => {
 })
 
 describe("practice", () => {
+  it("rotates the English closing sheet through known marks before repeating", async () => {
+    const user = userEvent.setup()
+    window.localStorage.setItem(LANG_STORAGE_KEY, "en")
+    await renderReady("/")
+    await user.click(await screen.findByTestId("start-run"))
+    await screen.findByTestId("rd-editor")
+    const items = englishItems()
+    const current = () => items.find((item) =>
+      item.problem.id === screen.getByTestId("practice").getAttribute("data-problem-id"),
+    )!
+    const met = new Set<string>()
+    for (let i = 0; i < 4; i++) {
+      const sheet = current()
+      met.add(sheet.marks[0])
+      replaceDraft(sheet.problem.target)
+      await user.click(screen.getByTestId("check"))
+      await user.click(await screen.findByTestId("next"))
+    }
+    const eligible = items.filter((item) =>
+      item.mixed && !item.marks.includes("italic") && item.marks.every((mark) => met.has(mark)),
+    )
+    const ids = eligible.map((item) => item.problem.id)
+    const seen = new Set<string>()
+    const first = current().problem.id
+    for (let i = 0; i < ids.length + 2; i++) {
+      if (i > 0) await user.click(screen.getByTestId("another"))
+      const sheet = current()
+      expect(ids).toContain(sheet.problem.id)
+      if (i < ids.length) expect(seen.has(sheet.problem.id)).toBe(false)
+      if (i === ids.length) expect(sheet.problem.id).toBe(first)
+      seen.add(sheet.problem.id)
+    }
+    expect(seen.size).toBe(ids.length)
+  })
+
   it("starts today's five from home and counts the documents", async () => {
     const user = userEvent.setup()
     await renderReady("/")
