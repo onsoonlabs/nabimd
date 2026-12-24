@@ -130,6 +130,33 @@ describe("one learning store per tab", () => {
     expect(saved()).toMatchObject({ blankPage: true, ko: { recentIds: ["b", "a"] } })
   })
 
+  it.each([true, false])("retries a failed pass and only unresolved settings (mode changed: %s)", (changed) => {
+    const { storage, first, second, saved } = twoTabs()
+    const mode = (blankPage: boolean) => (current: StoredLearning) => ({ ...current, blankPage })
+    first.update(mode(false))
+    const original = storage.getItem(key)
+    vi.spyOn(storage, "setItem").mockImplementationOnce(blocked).mockImplementationOnce(blocked)
+    first.update(mode(true))
+    first.update(pass("pending"))
+    if (changed) {
+      second.update(mode(true))
+      const intermediate = storage.getItem(key)
+      second.update(mode(false))
+      // Both events arrive after the stored value has returned to the original.
+      first.sync(new StorageEvent("storage", { key, oldValue: original, newValue: intermediate }))
+      first.sync(new StorageEvent("storage", { key, oldValue: intermediate, newValue: original }))
+    }
+    second.update(pass("other", "en"))
+    first.sync(new StorageEvent("storage", { key, oldValue: original, newValue: storage.getItem(key) }))
+    expect(first.isTemporary()).toBe(true)
+    first.update(pass("next"))
+    expect(saved()).toMatchObject({
+      blankPage: !changed,
+      ko: { marks: { heading: { tries: 2, passes: 2 } } },
+      collection: { docs: ["en:other", "ko:pending", "ko:next"] },
+    })
+  })
+
   it("replays only failed writes in order over another tab's progress until saved", () => {
     const { storage, first, second, saved } = twoTabs()
     first.update(pass("a"))

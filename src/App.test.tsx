@@ -844,6 +844,34 @@ describe("practice session transitions", () => {
     expect(vi.mocked(reportUsage).mock.calls).toEqual([["run_start"], ["run_start"]])
   })
 
+  it.each(["before", "after"])("keeps the draft when another tab saves the mode %s a failed choice", async (timing) => {
+    const user = userEvent.setup()
+    await renderReady(`/practice?doc=${listCard.id}`)
+    await waitFor(editorView)
+    const blank = JSON.stringify({ v: 1, blankPage: true })
+    if (timing === "before") localStorage.setItem(learningKey, blank)
+    const write = vi.spyOn(localStorage, "setItem").mockImplementationOnce(() => {
+      throw new Error("full")
+    })
+    try {
+      await user.click(screen.getByTestId("blank-page-toggle"))
+    } finally {
+      write.mockRestore()
+    }
+    replaceDraft(listCard.target)
+    if (timing === "after") {
+      expect(screen.getByRole("alert")).toHaveTextContent("저장할 수 없어")
+      changeLearningElsewhere(blank)
+    }
+    expect.soft(screen.queryByRole("alert")).not.toBeInTheDocument()
+    changeLearningElsewhere(JSON.stringify({ v: 1, blankPage: false }))
+    expect(editorView().state.doc.toString()).toBe(listCard.target)
+    await user.click(screen.getByTestId("check"))
+    expect(JSON.parse(localStorage.getItem(learningKey)!)).toMatchObject({
+      blankPage: false, collection: { docs: [`ko:${listCard.id}`] },
+    })
+  })
+
   it("keeps the single editor on another tab's save, but renews credit only on deletion", async () => {
     const user = userEvent.setup()
     await renderReady(`/practice?doc=${listCard.id}`)
