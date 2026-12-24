@@ -1,5 +1,5 @@
 import type { GradableProblem, MatchCheck } from "../content/types"
-import type { EvaluationContext } from "./evaluationContext"
+import { createEvaluationContext, type EvaluationContext } from "./evaluationContext"
 import { headingCheckPasses } from "./predicates/heading"
 import { structuralCheckPasses } from "./predicates/structural"
 import type { EngineMessageKey, MatchFailure } from "./types"
@@ -90,24 +90,19 @@ export function evaluateMatch(
         left.declarationIndex - right.declarationIndex,
     )
 
-  const failures = checksByPriority
-    .filter(({ check }) => !checkPasses(check, context))
-    .map(({ check, declarationIndex }) => ({
-      feedbackId: check.id,
-      message: check.feedback,
-      messageKey: failureMessageKey(check, context),
-      check,
-      diagnostic: diagnoseMatchFailure(
-        problem,
-        check,
-        context,
-        declarationIndex,
-      ),
-    }))
+  const failedChecks = checksByPriority.filter(({ check }) => !checkPasses(check, context))
+  if (!failedChecks.length) return null
 
-  const firstFailure = failures[0]
-  if (!firstFailure) return null
+  const target = createEvaluationContext(problem.target)
+  const failures = failedChecks.map(({ check, declarationIndex }) => ({
+    feedbackId: check.id,
+    message: check.feedback,
+    messageKey: failureMessageKey(check, context),
+    check,
+    diagnostic: diagnoseMatchFailure(problem, check, context, declarationIndex, target),
+  }))
 
+  const firstFailure = failures[0]!
   return {
     status: "fail",
     feedbackId: firstFailure.feedbackId,

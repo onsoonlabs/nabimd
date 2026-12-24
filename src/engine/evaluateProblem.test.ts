@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { getHeadingProblem, headingProblems } from "../content/headingProblems"
 import { normalizeProblem } from "../content/normalizeProblem"
 import { headingProblemFixtures } from "../content/problemFixtures"
 import type { GradableProblem } from "../content/types"
+import * as parser from "../markdown/parser"
 import { evaluateProblem } from "./evaluateProblem"
 
 describe("evaluateProblem", () => {
@@ -77,7 +78,11 @@ describe("evaluateProblem", () => {
       editorialChecks: [],
     }
 
+    const parse = vi.spyOn(parser, "parseMarkdownSource")
     const result = evaluateProblem(compositeProblem, "")
+    const calls = parse.mock.calls
+    parse.mockRestore()
+    expect(calls).toEqual([[""], [compositeProblem.target]])
 
     expect(result).toMatchObject({
       status: "fail",

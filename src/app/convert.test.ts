@@ -11,6 +11,19 @@ it("keeps trailing cells, escapes separators and quotes, and pads ragged rows", 
   expect(formatted(result.source, t).plain).toContain('a"b\tx|y\\z\t')
   expect(tableSource("a\tb", false, t).source).toContain("Column 1")
 })
+it("preserves the original encoding of edge spaces and leaves internal spaces intact", () => {
+  for (const length of [0, 1, 2, 17, 256, 6000]) {
+    const spaces = " ".repeat(length)
+    const cells = [
+      spaces, spaces + "x", "z" + spaces,
+      spaces + "x" + spaces + "z  ", "\u00a0x" + spaces + "z\u00a0",
+    ]
+    for (const cell of cells) {
+      const expected = cell.replace(/^ +| +$/g, (run) => "&#32;".repeat(run.length))
+      expect(tableSource(cell, true, t).source).toBe(`| ${expected} |\n| --- |`)
+    }
+  }
+})
 it("explains unsupported cells and large inputs without truncation", () => {
   expect(convert('a\tb\n1\t"two\nlines"', true, true, t).error).toContain("row 2, column 2")
   expect(convert('A\tB\n1\t"say ""hello\nworld"""', true, true, t).error).toContain("row 2, column 2")

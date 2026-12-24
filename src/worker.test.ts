@@ -176,19 +176,32 @@ describe("Cloudflare worker", () => {
     }
   })
 
-  it("counts started and finished runs reported by the page, and nothing else", async () => {
-    const eventRequest = (body: unknown, origin = "https://onsoonlabs.com") =>
-      new Request("https://onsoonlabs.com/nabimd/api/event", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Origin": origin,
-          "User-Agent": "Mozilla/5.0 Chrome/131.0",
-          "CF-Connecting-IP": "203.0.113.1",
-        },
-        body: JSON.stringify(body),
-      })
+  const eventRequest = (body: unknown, origin = "https://onsoonlabs.com") =>
+    new Request("https://onsoonlabs.com/nabimd/api/event", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Origin": origin,
+        "User-Agent": "Mozilla/5.0 Chrome/131.0",
+        "CF-Connecting-IP": "203.0.113.1",
+      },
+      body: JSON.stringify(body),
+    })
 
+  it("logs only the allowed usage kind when the limiter fails", async () => {
+    const { env, prepare } = createEnv()
+    env.USAGE_RATE_LIMITER.limit.mockRejectedValueOnce(new Error("private error"))
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    const response = await worker.fetch(eventRequest({ event: "run_complete", extra: "private" }), env)
+    expect(response.status).toBe(204)
+    expect(prepare).not.toHaveBeenCalled()
+    expect(log.mock.calls).toEqual([
+      [JSON.stringify({ event: "usage_rate_limit_failed", usage: "run_complete" })],
+    ])
+  })
+
+  it("counts started and finished runs reported by the page, and nothing else", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
     const finished = createEnv()
     const response = await worker.fetch(eventRequest({ event: "run_complete" }), finished.env)
     expect(response.status).toBe(204)
@@ -206,7 +219,13 @@ describe("Cloudflare worker", () => {
     ).toBe(403)
     const limited = createEnv({ limited: true })
     expect((await worker.fetch(eventRequest({ event: "run_start" }), limited.env)).status).toBe(204)
-    for (const env of [unknown, crossOrigin, limited]) {
+    const bot = createEnv()
+    const request = eventRequest({ event: "run_start" })
+    request.headers.set("User-Agent", HEALTH_CHECK_AGENT_MARK)
+    expect((await worker.fetch(request, bot.env)).status).toBe(204)
+    expect(bot.env.USAGE_RATE_LIMITER.limit).not.toHaveBeenCalled()
+    expect(log).not.toHaveBeenCalled()
+    for (const env of [unknown, crossOrigin, limited, bot]) {
       expect(env.prepare).not.toHaveBeenCalled()
     }
   })
