@@ -18,14 +18,11 @@ import { PracticeScreen, type PracticeView } from "./components/PracticeScreen"
 import type { Lang } from "./i18n/text"
 import { LanguageProvider, useText } from "./i18n/useText"
 import { readConsent } from "./consent/consent"
-import { emptyProgress, type LangProgress, recordCheck } from "./progress/learning"
+import { type LangProgress, recordCheck } from "./progress/learning"
 import {
-  clearLearning,
+  createLearningStore,
   LEARNING_STORAGE_KEY,
-  loadLearning,
   resolveLearningStorage,
-  saveLearning,
-  type StoredLearning,
 } from "./progress/learningStore"
 import { localDay } from "./progress/collection"
 import { createRunStore } from "./progress/runStore"
@@ -115,8 +112,8 @@ function Shell({ route }: { route: Route }) {
   }, [panel])
   const [storage] = useState(resolveLearningStorage)
   const [runStore] = useState(() => createRunStore(storage))
-  const [learning, setLearning] = useState<StoredLearning>(() => loadLearning(storage))
-  const [temporary, setTemporary] = useState(!!storage.temporary)
+  const [learningStore] = useState(() => createLearningStore(storage))
+  const [learning, setLearning] = useState(learningStore.current)
   const progress = learning
   const blankPage = learning.blankPage === true
   const [consentOpen, setConsentOpen] = useState(() => readConsent() === null)
@@ -130,54 +127,48 @@ function Shell({ route }: { route: Route }) {
   const sequence = useRef(0)
   const progressRef = useRef(progress)
   progressRef.current = progress
-  const lastStored = useRef(learning)
-
-  // Progress lives in this browser only (plan §4.5). The first render is the
-  // stored value itself, so it is not written back.
-  useEffect(() => {
-    if (lastStored.current === learning) return
-    lastStored.current = learning
-    setTemporary(!saveLearning(storage, learning))
-  }, [learning, storage])
 
   const inRun = route.name === "practice" && !route.doc && !route.mark
   const resetRun = useCallback(() => {
     setRun(null)
     setCompleted(null)
-    credited.current = ""
     if (inRun) navigate({ name: "home" })
   }, [inRun])
 
-  // Another tab of this app saved progress: take it over instead of
-  // overwriting it with this tab's older copy on the next save.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== LEARNING_STORAGE_KEY && event.key !== null) return
-      if (event.key === null || event.newValue === null) resetRun()
-      lastStored.current = loadLearning(storage)
+      const next = learningStore.sync()
+      if (event.key === null || event.newValue === null) {
+        resetRun()
+        // A delayed deletion can predate the pass on the current single sheet.
+        if (next) credited.current = ""
+      }
+      if (!next) return
       setReward(undefined)
-      setLearning(lastStored.current)
+      setLearning(next)
     }
     window.addEventListener("storage", onStorage)
     return () => window.removeEventListener("storage", onStorage)
-  }, [resetRun, storage])
+  }, [learningStore, resetRun])
 
   const setBlankPage = useCallback((blank: boolean) => {
-    setLearning((current) => ({ ...current, blankPage: blank }))
-  }, [])
+    const { before, after } = learningStore.update((current) => ({ ...current, blankPage: blank }))
+    if (before !== learning) setReward(undefined)
+    setLearning(after)
+  }, [learning, learningStore])
 
   const clearProgress = useCallback(() => {
-    const learningCleared = clearLearning(storage)
+    const learningCleared = learningStore.clear()
     const runCleared = runStore.clear()
     if (runCleared) resetRun()
+    if (learningCleared || runCleared) credited.current = ""
     if (learningCleared) {
-      credited.current = ""
       setReward(undefined)
-      lastStored.current = emptyProgress()
-      setLearning(lastStored.current)
+      setLearning(learningStore.current)
     }
     return learningCleared && runCleared
-  }, [resetRun, runStore, storage])
+  }, [learningStore, resetRun, runStore])
 
   const previousLang = useRef(lang)
   useEffect(() => {
@@ -259,19 +250,18 @@ function Shell({ route }: { route: Route }) {
       if (!currentItem) return
       playFeedbackSound(result.passed ? "matched" : "retry")
       if (credited.current !== sheet) {
+        const check = {
+          problemId: result.problemId,
+          marks: currentItem.marks,
+          passed: result.passed,
+          at: Date.now(),
+        }
+        const { before, after } = learningStore.update((current) => recordCheck(current, lang, check))
+        setLearning(after)
         if (result.passed) {
           credited.current = sheet
-          setReward({ sheet, from: progressRef.current.collection?.ids.length ?? 0 })
+          setReward({ sheet, from: before.collection?.ids.length ?? 0 })
         }
-        const at = Date.now()
-        setLearning((current) =>
-          recordCheck(current, lang, {
-            problemId: result.problemId,
-            marks: currentItem.marks,
-            passed: result.passed,
-            at,
-          }),
-        )
       }
       if (inRun) {
         setRun((current) => {
@@ -282,7 +272,7 @@ function Shell({ route }: { route: Route }) {
         })
       }
     },
-    [currentItem, inRun, lang, sheet],
+    [currentItem, inRun, lang, learningStore, sheet],
   )
 
   const pickAnotherSingle = useCallback(() => {
@@ -377,7 +367,7 @@ function Shell({ route }: { route: Route }) {
           </>
         }
       />
-      {temporary && (
+      {learningStore.isTemporary() && (
         <p role="alert" className="notice">
           {t("book.temporary")}
         </p>

@@ -117,25 +117,72 @@ export function parseLearning(raw: string | null): StoredLearning {
   }
 }
 
-export function loadLearning(storage: KeyValueStorage): StoredLearning {
-  try {
-    return parseLearning(storage.getItem(LEARNING_STORAGE_KEY))
-  } catch {
-    return emptyProgress()
-  }
-}
+type LearningChange = (current: StoredLearning) => StoredLearning
 
-export function saveLearning(storage: KeyValueStorage, learning: StoredLearning) {
-  try {
-    storage.setItem(LEARNING_STORAGE_KEY, JSON.stringify(learning))
-    return !storage.temporary
-  } catch {
-    return false
+/** One per tab. Only changes missing from the last stored snapshot need replay. */
+export function createLearningStore(storage: KeyValueStorage) {
+  function read() {
+    try {
+      return storage.getItem(LEARNING_STORAGE_KEY)
+    } catch {
+      return undefined // Unreadable, distinct from a verified deletion.
+    }
   }
-}
 
-export function clearLearning(storage: KeyValueStorage) {
-  return removeAndVerify(storage, LEARNING_STORAGE_KEY)
+  let base = read() ?? null
+  let current = parseLearning(base)
+  const pending: LearningChange[] = []
+
+  function adopt(raw: string | null) {
+    base = raw
+    if (raw === null) pending.length = 0
+    current = pending.reduce((value, change) => change(value), parseLearning(raw))
+    return current
+  }
+
+  function sync() {
+    const raw = read()
+    if (raw === undefined || raw === base) return null
+    return adopt(raw)
+  }
+
+  function isTemporary() {
+    return !!storage.temporary || pending.length > 0
+  }
+
+  function update(change: LearningChange) {
+    const raw = read()
+    if (raw !== undefined && raw !== base) adopt(raw)
+    const before = current
+    current = change(before)
+    pending.push(change)
+    // Never overwrite a snapshot we couldn't read.
+    if (raw !== undefined) {
+      try {
+        const next = JSON.stringify(current)
+        storage.setItem(LEARNING_STORAGE_KEY, next)
+        base = next
+        pending.length = 0
+      } catch {
+        // Keep the change in memory until the next update.
+      }
+    }
+    return { before, after: current, saved: !isTemporary() }
+  }
+
+  function clear() {
+    if (!removeAndVerify(storage, LEARNING_STORAGE_KEY)) return false
+    adopt(null)
+    return true
+  }
+
+  return {
+    get current() { return current },
+    update,
+    sync,
+    clear,
+    isTemporary,
+  }
 }
 
 export function removeAndVerify(storage: KeyValueStorage, key: string): boolean {
