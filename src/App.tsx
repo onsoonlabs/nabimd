@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { MarkId } from "./app/marks"
-import type { PracticeItem } from "./app/practiceItem"
+import * as session from "./app/practiceSession"
 import type { SheetResult } from "./app/practiceSheet"
 import { navigate, type Route, useRoute } from "./app/routes"
-import { pickForMark, pickMixed, pickTodayFive, RUN_SIZE } from "./app/selection"
-import { type BankState, useBank } from "./app/useBank"
+import { pickForMark, pickMixed, pickTodayFive } from "./app/selection"
+import { useBank } from "./app/useBank"
 import { ButterflyIcon, CollectionScreen } from "./components/CollectionScreen"
 import { GuideScreen } from "./components/GuideScreen"
 import { TestScreen } from "./components/TestScreen"
@@ -14,8 +14,7 @@ import { ConsentBanner } from "./components/ConsentBanner"
 import { DoneScreen } from "./components/DoneScreen"
 import { SettingsMenu, SoundToggle } from "./components/HeaderTools"
 import { HomeScreen } from "./components/HomeScreen"
-import { PracticeScreen, type PracticeView } from "./components/PracticeScreen"
-import type { Lang } from "./i18n/text"
+import { PracticeScreen } from "./components/PracticeScreen"
 import { LanguageProvider, useText } from "./i18n/useText"
 import { readConsent } from "./consent/consent"
 import { type LangProgress, recordCheck } from "./progress/learning"
@@ -31,75 +30,6 @@ import { reportUsage } from "./usage/reportUsage"
 import "./styles/tokens.css"
 import "./styles/app.css"
 import "./styles/workbook.css"
-
-/** Today's five in progress. `index === items.length` means finished. */
-type Run = {
-  day: string
-  id: number
-  lang: Lang
-  restored?: boolean
-  skippedMixedIds?: string[]
-  items: PracticeItem[]
-  index: number
-  results: (SheetResult | { passed: true } | undefined)[]
-  /** Progress when the bundle started; the summary shows what changed. */
-  before: LangProgress
-}
-
-/** One mark (or one linked document) practised open-endedly. */
-type Single = {
-  /** Null after leaving practice. Keep the item for avoidance and language changes. */
-  key: string | null
-  seq: number
-  item: PracticeItem | null
-}
-
-function singleKey(lang: Lang, route: Extract<Route, { name: "practice" }>) {
-  return `${lang}|${route.doc ?? ""}|${route.mark ?? ""}`
-}
-
-function practiceView(
-  route: Route,
-  bank: BankState,
-  run: Run | null,
-  single: Single | null,
-  lang: Lang,
-  focusEditor: boolean,
-): PracticeView {
-  if (route.name !== "practice") return { status: "loading" }
-  if (bank.status === "loading") return { status: "loading" }
-  if (bank.status === "failed") return { status: "failed" }
-
-  if (route.doc || route.mark) {
-    if (!single || single.key !== singleKey(lang, route)) {
-      return { status: "loading" }
-    }
-    if (!single.item) return { status: "empty" }
-    return {
-      status: "ready",
-      item: single.item,
-      sheetKey: `single-${single.seq}-${single.item.problem.id}`,
-      isLast: false,
-      focusEditor,
-    }
-  }
-
-  const item = run && run.lang === lang ? run.items[run.index] : undefined
-  if (!run || !item) {
-    return run && run.items.length === 0 ? { status: "empty" } : { status: "loading" }
-  }
-  const result = run.results[run.index]
-  return {
-    status: "ready",
-    item,
-    sheetKey: `run-${run.id}-${run.index}-${item.problem.id}`,
-    passed: result?.passed,
-    initialRetries: result?.passed === false ? result.retriesBefore + 1 : 0,
-    position: { current: run.index + 1, total: run.items.length },
-    isLast: run.index === run.items.length - 1,
-    focusEditor,
-  }
-}
 
 function Shell({ route }: { route: Route }) {
   const { lang, t } = useText()
@@ -120,11 +50,11 @@ function Shell({ route }: { route: Route }) {
   const progress = learning
   const blankPage = learning.blankPage === true
   const [consentOpen, setConsentOpen] = useState(() => readConsent() === null)
-  const [run, setRun] = useState<Run | null>(null)
+  const [run, setRun] = useState<session.Run | null>(null)
   const [runSaveFailed, setRunSaveFailed] = useState(false)
   // History can revisit /done while a different set is in progress.
-  const [completed, setCompleted] = useState<{ run: Run; after: LangProgress } | null>(null)
-  const [single, setSingle] = useState<Single | null>(null)
+  const [completed, setCompleted] = useState<{ run: session.Run; after: LangProgress } | null>(null)
+  const [single, setSingle] = useState<session.Single | null>(null)
   // Set when the learner advanced from the editor by keyboard, so the next
   // document's editor takes focus and typing carries on.
   const [focusEditor, setFocusEditor] = useState(false)
@@ -132,7 +62,8 @@ function Shell({ route }: { route: Route }) {
   const progressRef = useRef(progress)
   progressRef.current = progress
 
-  const inRun = route.name === "practice" && !route.doc && !route.mark
+  const target = session.practiceTarget(route)
+  const inRun = target === "run"
   const resetRun = useCallback(() => {
     setRun(null)
     setCompleted(null)
@@ -190,22 +121,22 @@ function Shell({ route }: { route: Route }) {
   // Opens what the practice address asks for once the bank is ready: a new
   // today's five, or one document for a mark or a linked id.
   useEffect(() => {
-    if (route.name !== "practice") {
+    if (!target) {
       if (single?.key) setSingle({ ...single, key: null })
       return
     }
     if (bank.status !== "ready") return
     const langProgress = progressRef.current[lang]
-    if (route.doc || route.mark) {
-      const key = singleKey(lang, route)
+    if (!inRun) {
+      const key = session.singleKey(lang, target)
       if (single?.key === key) return
-      const linked = route.doc
-        ? bank.items.find((item) => item.problem.id === route.doc)
+      const linked = target.doc
+        ? bank.items.find((item) => item.problem.id === target.doc)
         : undefined
       // A linked id from the other language falls back to its mark, and the
       // address follows so a reload opens the same mark.
-      const mark = route.mark ?? single?.item?.marks[0]
-      if (route.doc && !linked && mark) {
+      const mark = target.mark ?? single?.item?.marks[0]
+      if (target.doc && !linked && mark) {
         navigate({ name: "practice", mark }, { replace: true })
         return
       }
@@ -218,33 +149,20 @@ function Shell({ route }: { route: Route }) {
     const day = localDay(new Date())
     if (run && run.lang === lang && run.index < run.items.length) return
     sequence.current += 1
+    const base = { id: sequence.current, lang, before: langProgress }
     const saved = runStore.open(lang, bank.items, !!opening.current)
     if (saved) {
-      setRun({
-        ...saved,
-        restored: true,
-        id: sequence.current,
-        lang,
-        before: langProgress,
-      })
+      setRun({ ...base, ...saved, restored: true })
       return
     }
     const items = pickTodayFive(bank.items, langProgress)
     if (items[0] && opening.current) items[0] = { ...items[0], openingKey: opening.current }
     opening.current = undefined
-    setRun({
-      id: sequence.current,
-      day,
-      lang,
-      items,
-      index: 0,
-      results: items.map(() => undefined),
-      before: langProgress,
-    })
+    setRun({ ...base, day, items, index: 0, results: items.map(() => undefined) })
     reportUsage("run_start")
-  }, [bank, lang, route, run, single, runStore])
+  }, [bank, lang, route, target, inRun, run, single, runStore])
 
-  const view = practiceView(route, bank, run, single, lang, focusEditor)
+  const view = session.practiceView(route, bank, run, single, lang, focusEditor)
   const currentItem = view.status === "ready" ? view.item : null
 
   const sheet = view.status === "ready" ? view.sheetKey : ""
@@ -268,45 +186,29 @@ function Shell({ route }: { route: Route }) {
           setReward({ sheet, from: before.collection?.ids.length ?? 0 })
         }
       }
-      if (inRun) {
-        setRun((current) => {
-          if (!current) return current
-          const results = [...current.results]
-          results[current.index] = result
-          return { ...current, results }
-        })
-      }
+      if (inRun) setRun((current) => current && session.setResult(current, result))
     },
     [currentItem, inRun, lang, learningStore, sheet],
   )
 
   const pickAnotherSingle = useCallback(() => {
-    if (bank.status !== "ready" || !currentItem || route.name !== "practice") {
-      return
-    }
+    if (bank.status !== "ready" || !currentItem || !target || inRun) return
     const mark = currentItem.marks[0]
     const item = pickForMark(bank.items, mark, progressRef.current[lang], [currentItem.problem.id])
     const nextRoute = { name: "practice" as const, mark }
-    if (route.doc) navigate(nextRoute, { replace: true })
+    if (target.doc) navigate(nextRoute, { replace: true })
     sequence.current += 1
-    setSingle({ key: singleKey(lang, nextRoute), seq: sequence.current, item })
-  }, [bank, currentItem, lang, route])
+    setSingle({ key: session.singleKey(lang, nextRoute), seq: sequence.current, item })
+  }, [bank, currentItem, lang, target, inRun])
 
   const next = useCallback(
     (fromKeyboard: boolean) => {
       setFocusEditor(fromKeyboard)
-      if (!inRun) {
-        pickAnotherSingle()
-        return
-      }
+      if (!inRun) return pickAnotherSingle()
       if (!run) return
-      const advanced = { ...run, index: run.index + 1 }
+      const { run: advanced, completed } = session.advanceRun(run)
       setRun(advanced)
-      if (
-        advanced.index === run.items.length &&
-        run.items.length === RUN_SIZE &&
-        run.results.every((result) => result?.passed)
-      ) {
+      if (completed) {
         setCompleted({ run: advanced, after: progressRef.current[run.lang] })
         reportUsage("run_complete")
         navigate({ name: "done" })
@@ -317,10 +219,7 @@ function Shell({ route }: { route: Route }) {
 
   const another = useCallback(() => {
     setFocusEditor(false)
-    if (!inRun) {
-      pickAnotherSingle()
-      return
-    }
+    if (!inRun) return pickAnotherSingle()
     if (!run || bank.status !== "ready" || !currentItem) return
     const inRunIds = run.items.map((item) => item.problem.id)
     const replacement = currentItem.mixed
@@ -332,18 +231,8 @@ function Shell({ route }: { route: Route }) {
         )
       : pickForMark(bank.items, currentItem.marks[0], progressRef.current[lang], inRunIds)
     if (!replacement) return
-    const items = [...run.items]
-    items[run.index] = replacement
     sequence.current += 1
-    const results = [...run.results]
-    results[run.index] = undefined
-    const skippedMixedIds = currentItem.mixed
-      ? [
-          ...(run.skippedMixedIds ?? []).filter((id) => id !== replacement.problem.id),
-          currentItem.problem.id,
-        ]
-      : run.skippedMixedIds
-    setRun({ ...run, id: sequence.current, items, results, skippedMixedIds })
+    setRun(session.replaceItem(run, replacement, sequence.current))
   }, [bank, currentItem, inRun, lang, run])
 
   const startRun = useCallback((key?: string) => {
