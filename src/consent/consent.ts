@@ -55,24 +55,36 @@ export function storeConsent(analytics: boolean): boolean {
 type BeaconWindow = Window & { __cfBeacon?: unknown }
 
 let loaded = false
+let pendingScript: HTMLScriptElement | undefined
+let pausedConfig: unknown
 
-/** Whether the beacon was added to this page. */
+/** Whether analytics is enabled on this page, including while loading. */
 export function analyticsLoaded(): boolean {
   return loaded
 }
 
 /**
- * Adds the beacon once per page. `spa: true` lets it count each address the
+ * Starts or resumes the beacon. `spa: true` lets it count each address the
  * router pushes (/, /practice, /done); the beacon wraps history.pushState
  * itself, so there is no manual pageview call.
  */
 export function loadAnalytics() {
   if (loaded) return
   loaded = true
+  const beacon = window as BeaconWindow
+  if (pausedConfig !== undefined) {
+    beacon.__cfBeacon = pausedConfig
+    pausedConfig = undefined
+    return
+  }
   // index.html sets this marker before consent so an edge-injected beacon
   // stays silent; the real beacon must not see it.
-  delete (window as BeaconWindow).__cfBeacon
+  delete beacon.__cfBeacon
   const script = document.createElement("script")
+  pendingScript = script
+  script.addEventListener("load", () => {
+    if (pendingScript === script) pendingScript = undefined
+  }, { once: true })
   script.defer = true
   script.src = BEACON_URL
   script.dataset.cfBeacon = JSON.stringify({ token: ANALYTICS_TOKEN, spa: true })
@@ -81,4 +93,34 @@ export function loadAnalytics() {
 
 export function startAnalyticsIfConsented() {
   if (readConsent()?.analytics === true) loadAnalytics()
+}
+
+function checkWithdrawal() {
+  if (!loaded || readConsent()?.analytics === true) return
+  loaded = false
+  const beacon = window as BeaconWindow
+  if (pendingScript) {
+    beacon.__cfBeacon = { load: "single" }
+    pendingScript.remove()
+    pendingScript = undefined
+    return
+  }
+
+  // The beacon checks __cfBeacon before every send. Restoring the same
+  // config later reuses its navigation listeners without reloading the page.
+  pausedConfig = beacon.__cfBeacon
+  delete beacon.__cfBeacon
+}
+
+export function watchConsentChanges() {
+  const controller = new AbortController()
+  const options = { signal: controller.signal }
+  window.addEventListener("storage", (event) => {
+    if (event.key === CONSENT_STORAGE_KEY || event.key === null) checkWithdrawal()
+  }, options)
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkWithdrawal()
+  }, options)
+  window.addEventListener("pageshow", checkWithdrawal, options)
+  return () => controller.abort()
 }
