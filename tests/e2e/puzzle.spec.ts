@@ -290,3 +290,31 @@ test("checking a deeply nested quote keeps the draft editable", async ({ page })
   await page.getByTestId("check").click()
   await expect(page.getByTestId("rd-mine").locator("blockquote")).toHaveText("짧은 인용")
 })
+
+test("keeps the failed slot and feedback above the keypad", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await useLanguage(page, "ko")
+  await page.goto("./practice?doc=ko-heading-moa-memo-readme")
+  for (const key of ["#", "공백"]) {
+    await page.locator(".rd-keys").getByRole("button", { name: key, exact: true }).click()
+  }
+  await page.getByTestId("check").click()
+  await expect(page.getByTestId("rd-status")).toContainText("3번째 줄")
+  await expectVisibleFeedback(page)
+
+  await page.goto("./practice?doc=ko-mixed-stay-options")
+  await page.getByTestId("check").click()
+  await expect(page.getByTestId("rd-status")).not.toBeEmpty()
+  await expectVisibleFeedback(page)
+})
+
+async function expectVisibleFeedback(page: Page) {
+  await expect.poll(() => page.evaluate(() => {
+    const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+    const slot = rect(".cm-mark-slot--active")
+    const feedback = rect(".rd-bar__status")
+    const top = rect(".rd-header").bottom
+    const bottom = Math.min(innerHeight, rect(".rd-bar").top)
+    return slot.top >= top && slot.bottom < feedback.top && feedback.top >= top && feedback.bottom <= bottom
+  })).toBe(true)
+}

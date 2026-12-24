@@ -234,7 +234,6 @@
   filter: drop-shadow(0 14px 14px #203c2444) drop-shadow(0 4px 2px #2a291e29);
 }
 .rd-review__head--gutter,
-.rd-review__foot,
 .rd-review__editor .cm-gutters,
 .rd-review__band {
   display: none;

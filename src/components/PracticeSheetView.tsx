@@ -6,6 +6,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -49,11 +50,28 @@ function markSyntax(mark: MarkId, t: Translate): string {
 // Tab, on-screen keys and failed checks all scroll through CodeMirror.
 // Leave room for the sticky controls even when feedback wraps.
 const practiceScrollMargins = EditorView.scrollMargins.of((view) => {
-  if (window.matchMedia?.("(max-height: 500px)").matches) return null
+  const feedback = pinnedFeedback()
+  if (!feedback && window.matchMedia?.("(max-height: 500px)").matches) return null
   const app = view.dom.closest(".rd")
   const height = (selector: string) => app?.querySelector<HTMLElement>(selector)?.offsetHeight ?? 0
-  return { top: height(".rd-header") + 8, bottom: height(".rd-bar") + 8 }
+  const bottom = feedback ? innerHeight - feedback.getBoundingClientRect().top : height(".rd-bar")
+  return { top: height(".rd-header") + 8, bottom: bottom + 8 }
 })
+
+function pinnedFeedback() {
+  const feedback = document.querySelector<HTMLElement>(".puzzle-feedback")
+  return feedback?.style.position === "sticky" ? feedback : null
+}
+
+function practiceBounds() {
+  const top = document.querySelector(".rd-header")?.getBoundingClientRect().bottom ?? 0
+  const bottom = Math.min(
+    innerHeight,
+    pinnedFeedback()?.getBoundingClientRect().top ?? innerHeight,
+    document.querySelector(".rd-bar")?.getBoundingClientRect().top ?? innerHeight,
+  )
+  return { top, bottom }
+}
 
 type Cursor = ReturnType<typeof puzzleCursor>
 
@@ -169,9 +187,9 @@ function shouldFocusEditor(): boolean {
   )
 }
 
-/** How many mark slots sit on each line of the fill-mode draft. */
-function slotsByLine(fill: MarkdownBlankGuideSource): Map<number, number> {
-  const counts = new Map<number, number>()
+/** Lines containing at least one mark slot. */
+function slotLines(fill: MarkdownBlankGuideSource): Set<number> {
+  const lines = new Set<number>()
   const text = fill.starterText
   let line = 1
   let offset = 0
@@ -180,9 +198,9 @@ function slotsByLine(fill: MarkdownBlankGuideSource): Map<number, number> {
     for (; offset < guide.from && offset < text.length; offset += 1) {
       if (text.charCodeAt(offset) === 10) line += 1
     }
-    counts.set(line, (counts.get(line) ?? 0) + 1)
+    lines.add(line)
   }
-  return counts
+  return lines
 }
 
 function linesOf(ranges: readonly FlaggedLineRange[]): Set<number> {
@@ -191,12 +209,6 @@ function linesOf(ranges: readonly FlaggedLineRange[]): Set<number> {
     for (let line = range.from; line <= range.to; line += 1) lines.add(line)
   }
   return lines
-}
-
-type CheckMarks = {
-  marks: ReadonlyMap<number, RowMark>
-  /** Slot counts, when every failure has a place to count from. */
-  counts: { right: number; redo: number } | null
 }
 
 /**
@@ -208,37 +220,24 @@ type CheckMarks = {
 function checkMarks(
   verdict: SheetVerdict | null,
   markSlots: MarkdownBlankGuideSource | null,
-): CheckMarks {
-  if (!verdict) return { marks: new Map(), counts: null }
-  const slots = markSlots ? slotsByLine(markSlots) : null
+): ReadonlyMap<number, RowMark> {
   const marks = new Map<number, RowMark>()
+  if (!verdict) return marks
+  const slots = markSlots ? slotLines(markSlots) : null
   if (verdict.kind === "pass") {
-    if (!slots) return { marks, counts: null }
-    let right = 0
-    for (const [line, count] of slots) {
-      marks.set(line, "right")
-      right += count
-    }
-    return { marks, counts: { right, redo: 0 } }
+    for (const line of slots ?? []) marks.set(line, "right")
+    return marks
   }
   const failed = linesOf(verdict.failedLines ?? (verdict.lines ? [verdict.lines] : []))
-  const failedSlotLines = slots ? [...failed].filter((line) => slots.has(line)) : []
-  if (!slots || failedSlotLines.length === 0) {
+  if (!slots || ![...failed].some((line) => slots.has(line))) {
     for (const line of failed) marks.set(line, "redo")
-    return { marks, counts: null }
-  }
-  let right = 0
-  let redo = 0
-  for (const [line, count] of slots) {
-    if (failed.has(line)) {
-      marks.set(line, "redo")
-      redo += count
-    } else if (verdict.failedLines) {
-      marks.set(line, "right")
-      right += count
+  } else {
+    for (const line of slots) {
+      if (failed.has(line)) marks.set(line, "redo")
+      else if (verdict.failedLines) marks.set(line, "right")
     }
   }
-  return { marks, counts: verdict.failedLines ? { right, redo } : null }
+  return marks
 }
 
 /**
@@ -309,11 +308,7 @@ function ReviewSheet({
       const active = view.dom.querySelector(".cm-mark-slot--active")
       if (!active) return
       const r = active.getBoundingClientRect()
-      const top = document.querySelector(".rd-header")?.getBoundingClientRect().bottom ?? 0
-      const bottom = Math.min(
-        innerHeight,
-        document.querySelector(".rd-bar")?.getBoundingClientRect().top ?? innerHeight,
-      )
+      const { top, bottom } = practiceBounds()
       if (r.bottom > bottom - 6 || r.top < top + 4) {
         const distance = r.bottom > bottom - 6 ? r.bottom - bottom + 26 : r.top - top - 26
         if (bottom - top >= r.height && typeof active.scrollIntoView === "function")
@@ -324,9 +319,60 @@ function ReviewSheet({
   }, [cursor, fill, expanded, sheet.verdict, sheet.answerShown, sheet.draft, viewRef])
 
   const { verdict, markSlots } = sheet
+  useLayoutEffect(() => {
+    const review = sheetRef.current
+    if (verdict?.kind !== "retry" || !review) return
+    const bar = review.nextElementSibling
+    const feedback = review.querySelector<HTMLElement>(".puzzle-feedback")
+    const editor = review.querySelector(".rd-review__editor")
+    const message = feedback?.querySelector<HTMLElement>(".rd-bar__status")
+    if (!(bar instanceof HTMLElement) || !feedback || !editor || !message?.textContent) return
+
+    const viewport = window.visualViewport
+    const paint = () => {
+      const stuck = feedback.getBoundingClientRect().top < editor.getBoundingClientRect().bottom - 1
+      feedback.style.backgroundColor = stuck ? "var(--card)" : ""
+    }
+    const update = () => {
+      const keyboard = viewport ? innerHeight - viewport.height - viewport.offsetTop : 0
+      const keypad = getComputedStyle(bar).position === "relative" ? 0 : bar.offsetHeight
+      feedback.style.bottom = `${Math.max(keyboard, keypad)}px`
+      const compact = keyboard > 0 || innerHeight <= 500
+      message.style.maxHeight = compact ? "min(3lh, 20dvh)" : ""
+      message.style.overflow = compact ? "auto" : ""
+      // Let the sticky item travel across the editor while reserving its own row.
+      const grid = getComputedStyle(review).display === "grid"
+      feedback.style.gridRow = grid ? "2 / 4" : ""
+      feedback.style.alignSelf = grid ? "end" : ""
+      review.style.gridTemplateRows = grid ? `auto auto ${feedback.offsetHeight}px` : ""
+      paint()
+    }
+    feedback.style.position = "sticky"
+    feedback.style.zIndex = "3"
+    update()
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update)
+    observer?.observe(bar)
+    observer?.observe(feedback)
+    window.addEventListener("scroll", paint)
+    window.addEventListener("resize", update)
+    viewport?.addEventListener("resize", update)
+    viewport?.addEventListener("scroll", update)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener("scroll", paint)
+      window.removeEventListener("resize", update)
+      viewport?.removeEventListener("resize", update)
+      viewport?.removeEventListener("scroll", update)
+      message.style.maxHeight = ""
+      message.style.overflow = ""
+      feedback.removeAttribute("style")
+      review.style.gridTemplateRows = ""
+    }
+  }, [verdict, status])
+
   const check = useMemo(() => checkMarks(verdict, markSlots), [verdict, markSlots])
   useEffect(() => {
-    setMarks(check.marks)
+    setMarks(check)
   }, [check])
 
   const goal = useMemo(
@@ -464,21 +510,6 @@ function ReviewSheet({
           ))}
         </div>
       )}
-      <div className="rd-review__foot rd-review__foot--target">{t("practice.docEnd")}</div>
-      <div className="rd-review__foot rd-review__foot--editor">
-        {check.counts ? (
-          <>
-            <span className="rd-review__count" data-mark="right">
-              {t("practice.slotsRight", { count: check.counts.right })}
-            </span>
-            {check.counts.redo > 0 ? (
-              <span className="rd-review__count" data-mark="redo">
-                {t("practice.slotsRedo", { count: check.counts.redo })}
-              </span>
-            ) : null}
-          </>
-        ) : null}
-      </div>
     </div>
   )
 }
