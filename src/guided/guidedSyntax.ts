@@ -1,15 +1,11 @@
 import type { Nodes, Root } from "mdast"
 import { parseMarkdownSource } from "../markdown/parser"
-import {
-  acceptedGuidedSyntaxInputs,
-  acceptsGuidedSyntaxInput,
-} from "./acceptedForms"
+import { acceptsGuidedSyntaxInput } from "./acceptedForms"
 import {
   extractSyntaxRanges,
   isParent,
   lineEndAt,
   lineStartAt,
-  nodeRange,
   TABLE_ROW_FAMILY,
 } from "./syntaxRanges"
 
@@ -85,15 +81,7 @@ export function syntaxGroupTerm(
   return "Markdown mark"
 }
 
-/**
- * The name of every input group, in order.
- *
- * `syntaxGroupTerm` needs context a bare value cannot carry — whether a line
- * break sits in front of it, whether another quote marker does — and every
- * caller used to assemble those arguments itself. When the third one was
- * added, the Missed-summary caller kept passing two and silently recorded a
- * nested quote as a plain one. The context is read here, once.
- */
+/** Use preceding line breaks and quote markers to name each input group. */
 function syntaxGroupTermsInOrder(
   checkpoint: SyntaxCheckpoint,
 ): readonly string[] {
@@ -125,14 +113,6 @@ function syntaxGroupTermsInOrder(
   return terms
 }
 
-/** The name of one input group, as the card and the Missed summary say it. */
-export function syntaxGroupTermAt(
-  checkpoint: SyntaxCheckpoint,
-  groupIndex: number,
-): string {
-  return syntaxGroupTermsInOrder(checkpoint)[groupIndex] ?? "Markdown mark"
-}
-
 /** Semantic syntax names represented by one checkpoint, matching the labels
  * shown in the Now learning panel. */
 export function syntaxCheckpointTerms(
@@ -157,112 +137,6 @@ function renderCheckpointWithInput(
       return replacement
     })
     .join("")
-}
-
-/**
- * One recorded miss, keyed tightly enough that the Summary can mark the exact
- * place on the page and print the matching numbered note.
- */
-export type SyntaxMistake = {
-  problemId: string
-  checkpointId: string
-  groupIndex: number
-  /** The syntax family the note names, e.g. `block quote`. */
-  term: string
-  /** What the learner actually typed into that group. */
-  submitted: string
-  /** Every key sequence that group accepts. */
-  expected: readonly string[]
-}
-
-export type CheckpointHintRow = {
-  input: string
-  source: string
-}
-
-export function checkpointHintRows(
-  checkpoint: SyntaxCheckpoint,
-): readonly CheckpointHintRow[] {
-  return acceptedGuidedSyntaxInputs(checkpoint).map((input) => ({
-    input,
-    source: renderCheckpointWithInput(checkpoint, input),
-  }))
-}
-
-export type CheckpointContext = {
-  before: string | null
-  current: string
-  after: string | null
-}
-
-function lineIndexAt(source: string, offset: number): number {
-  let line = 0
-  const boundedOffset = Math.min(Math.max(offset, 0), source.length)
-  for (let index = 0; index < boundedOffset; index += 1) {
-    if (source[index] === "\n") line += 1
-  }
-  return line
-}
-
-function nearestMeaningfulLine(
-  lines: readonly string[],
-  from: number,
-  direction: -1 | 1,
-): string | null {
-  for (
-    let index = from;
-    index >= 0 && index < lines.length;
-    index += direction
-  ) {
-    const line = lines[index]
-    if (line?.trim()) return line
-  }
-  return null
-}
-
-export function projectCheckpointContext(
-  target: string,
-  checkpoint: SyntaxCheckpoint,
-): CheckpointContext {
-  const source = target.replace(/\r\n?/g, "\n")
-  const document = parseMarkdownSource(source)
-  const blocks = document.children.flatMap((node) => {
-    const range = nodeRange(node)
-    return range ? [{ range }] : []
-  })
-  const activeBlockIndex = blocks.findIndex(
-    ({ range }) =>
-      range.from <= checkpoint.targetFrom &&
-      range.to >= checkpoint.targetTo,
-  )
-
-  if (activeBlockIndex >= 0) {
-    const active = blocks[activeBlockIndex]!
-    const before = blocks[activeBlockIndex - 1]
-    const after = blocks[activeBlockIndex + 1]
-    return {
-      before: before
-        ? source.slice(before.range.from, before.range.to)
-        : null,
-      current: source.slice(active.range.from, active.range.to),
-      after: after ? source.slice(after.range.from, after.range.to) : null,
-    }
-  }
-
-  // Malformed or extension-only source can lack a positioned mdast block.
-  // Preserve the line-based projection as a defensive fallback.
-  const lines = source.split("\n")
-  const currentStartLine = lineIndexAt(source, checkpoint.targetFrom)
-  const currentEndLine = lineIndexAt(
-    source,
-    Math.max(checkpoint.targetFrom, checkpoint.targetTo - 1),
-  )
-
-  return {
-    before: nearestMeaningfulLine(lines, currentStartLine - 1, -1),
-    current: lines.slice(currentStartLine, currentEndLine + 1).join("\n"),
-    after: nearestMeaningfulLine(lines, currentEndLine + 1, 1),
-  }
 }
 
 type GuidedListStyle = {

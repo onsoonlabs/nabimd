@@ -13,12 +13,9 @@ import {
   acceptedGuidedSyntaxInputs,
   acceptsGuidedSyntaxInput,
   buildGuidedDraft,
-  checkpointHintRows,
   deriveSyntaxCheckpoints,
   missedGuidedSyntaxGroups,
-  projectCheckpointContext,
   syntaxGroupTerm,
-  syntaxGroupTermAt,
   syntaxCheckpointTerms,
   type SyntaxCheckpoint,
 } from "./guidedSyntax"
@@ -124,14 +121,11 @@ describe("deriveSyntaxCheckpoints", () => {
     expect(acceptsGuidedSyntaxInput(two, "- [X]- [x]")).toBe(true)
     expect(acceptsGuidedSyntaxInput(two, "- [x]- [X]")).toBe(true)
 
-    // …and the form count does not move. Fourteen items on one card used to
-    // build 49,152 complete forms and about 12 MB of hint rows, which
-    // `checkpointHintRows` materialises on every render.
+    // Case variants must not multiply the three list marker choices.
     const long = checkpointFor(
       Array.from({ length: 14 }, (_, index) => `- [x] item ${index}`).join("\n"),
     )
     expect(acceptedGuidedSyntaxInputs(long)).toHaveLength(3)
-    expect(checkpointHintRows(long)).toHaveLength(3)
 
     // The note still shows the learner both spellings, one row per group.
     expect(acceptedGuidedSyntaxGroupInputs(two, 1)).toEqual(["[x]", "[X]"])
@@ -330,11 +324,8 @@ describe("deriveSyntaxCheckpoints", () => {
   })
 
   it("lets only one place assemble the naming context", () => {
-    // The context arguments leaked twice — #188's line break, then this PR's
-    // quote marker — because three sites each rebuilt them and the defaults
-    // kept the compiler quiet. `syntaxGroupTermsInOrder` is the one caller;
-    // everything else asks for a group by index. Two files are exempt: the
-    // module that owns the function, and this file, which tests it directly.
+    // Only syntaxGroupTermsInOrder should assemble the line break and quote
+    // context. Exempt its module and this file's direct syntaxGroupTerm tests.
     const roots = ["src"]
     const files: string[] = []
     const walk = (dir: string) => {
@@ -365,22 +356,21 @@ describe("deriveSyntaxCheckpoints", () => {
     ).toHaveLength(1)
   })
 
-  it("names one group with the context the checkpoint carries", () => {
-    // Every caller used to assemble `syntaxGroupTerm`'s context arguments
-    // itself, and when a third one was added the Missed-summary caller kept
-    // passing two — recording a nested quote as a plain one. The context is
-    // read from the checkpoint now, so a caller cannot leave one out.
+  it("distinguishes nested quotes and Setext headings using checkpoint context", () => {
     const nested = deriveSyntaxCheckpoints("> > deep", "")[0]!
-    expect(syntaxGroupTermAt(nested, 0)).toBe("block quote")
-    expect(syntaxGroupTermAt(nested, 1)).toBe("quote inside a quote")
+    expect(syntaxCheckpointTerms(nested)).toEqual([
+      "block quote",
+      "quote inside a quote",
+    ])
 
     const setext = deriveSyntaxCheckpoints("Title\n---", "")[0]!
-    expect(syntaxGroupTermAt(setext, 0)).toBe("level 2 Setext heading")
+    expect(syntaxCheckpointTerms(setext)).toEqual(["level 2 Setext heading"])
 
     const formattedSetext = deriveSyntaxCheckpoints("*Heading*\n---", "")[0]!
-    expect(syntaxGroupTermAt(formattedSetext, 2)).toBe(
+    expect(syntaxCheckpointTerms(formattedSetext)).toEqual([
+      "italic text",
       "level 2 Setext heading",
-    )
+    ])
   })
 
   it("keeps every line of one quote on a single card", () => {
@@ -875,97 +865,19 @@ describe("deriveSyntaxCheckpoints", () => {
   })
 })
 
-describe("card teaching projections", () => {
-  it("projects only the active source row and its nearest meaningful neighbors", () => {
-    const target = [
-      "## Before",
-      "",
-      "> Keep rollback steps visible.",
-      "",
-      "- Verify the deploy",
-    ].join("\n")
-    const checkpoint = deriveSyntaxCheckpoints(target, "")[1]!
-
-    expect(projectCheckpointContext(target, checkpoint)).toEqual({
-      before: "## Before",
-      current: "> Keep rollback steps visible.",
-      after: "- Verify the deploy",
-    })
-  })
-
-  it("keeps a nested list in one rendered context block", () => {
-    const target = "- Lunch tray\n  - Sandwich\n  - Apple"
-    const checkpoint = deriveSyntaxCheckpoints(
-      target,
-      "Lunch tray\nSandwich\nApple",
-    )[0]!
-
-    expect(projectCheckpointContext(target, checkpoint)).toEqual({
-      before: null,
-      current: target,
-      after: null,
-    })
-  })
-
-  it("shows every italic answer as a complete source example", () => {
-    const checkpoint = deriveSyntaxCheckpoints(
-      "*Quiet music*",
-      "Quiet music",
-    )[0]!
-
-    expect(checkpointHintRows(checkpoint)).toEqual([
-      { input: "**", source: "*Quiet music*" },
-      { input: "__", source: "_Quiet music_" },
-    ])
-  })
-
+describe("acceptedGuidedSyntaxInputs", () => {
   it.each([
-    [
-      "- Pens",
-      [
-        { input: "- ", source: "- Pens" },
-        { input: "* ", source: "* Pens" },
-        { input: "+ ", source: "+ Pens" },
-      ],
-    ],
-    [
-      "1. First",
-      [
-        { input: "1. ", source: "1. First" },
-        { input: "1) ", source: "1) First" },
-      ],
-    ],
-    [
-      "Use `npm test`.",
-      [{ input: "``", source: "Use `npm test`." }],
-    ],
-    [
-      "Read [docs](/guide).",
-      [{ input: "[]()", source: "Read [docs](/guide)." }],
-    ],
-    [
-      "See ![Map](/map.png).",
-      [{ input: "![]()", source: "See ![Map](/map.png)." }],
-    ],
-    [
-      "---",
-      [
-        { input: "---", source: "---" },
-        { input: "***", source: "***" },
-        { input: "___", source: "___" },
-      ],
-    ],
-    [
-      "```\nhello\n```",
-      [
-        { input: "``````", source: "```\nhello\n```" },
-        { input: "~~~~~~", source: "~~~\nhello\n~~~" },
-      ],
-    ],
-  ] as const)("renders complete Hint rows for %s", (target, expected) => {
+    ["*Quiet music*", ["**", "__"]],
+    ["- Pens", ["- ", "* ", "+ "]],
+    ["1. First", ["1. ", "1) "]],
+    ["Use `npm test`.", ["``"]],
+    ["Read [docs](/guide).", ["[]()"]],
+    ["See ![Map](/map.png).", ["![]()"]],
+    ["---", ["---", "***", "___"]],
+    ["```\nhello\n```", ["``````", "~~~~~~"]],
+  ] as const)("lists accepted inputs for %s", (target, expected) => {
     const checkpoint = deriveSyntaxCheckpoints(target, "")[0]!
-
-    expect(checkpointHintRows(checkpoint)).toEqual(expected)
+    expect(acceptedGuidedSyntaxInputs(checkpoint)).toEqual(expected)
   })
 })
 
