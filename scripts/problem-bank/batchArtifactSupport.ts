@@ -39,9 +39,10 @@ const REVIEWED_HEAD_PATTERN = /^[0-9a-f]{40}$/
 // the first authored batch whose review/editorial evidence carries sourceBuzzEventId and
 // reviewedHead. Earlier batches predate the fields and are not required to backfill them
 // — see issue #170.
-const PROVENANCE_MIN_SEQUENCE = 23
+export const PROVENANCE_MIN_SEQUENCE = 23
 const PR_COMMENT_MIN_SEQUENCE = 28
-const PR_COMMENT_URL = /^https:\/\/github\.com\/onsoonlabs\/nabimd\/pull\/[1-9]\d*#issuecomment-([1-9]\d*)$/
+const PR_COMMENT_URL = /^https:\/\/github\.com\/onsoonlabs\/nabimd\/pull\/([1-9]\d*)#issuecomment-([1-9]\d*)$/
+const PR_ID_PATTERN = /^[a-z0-9][a-z0-9._:-]*$/
 const PR_SOURCE_KEYS = ["kind", "url", "snapshot", "sha256", "model", "runId"]
 
 const fixtureRoleMap = {
@@ -231,15 +232,15 @@ function evidenceOnMain({
 function commentJsonBlock(body: string) {
   const blocks: Code[] = []
   function visit(node: Nodes) {
-    if (node.type === "code" && node.lang === "json") blocks.push(node)
+    if (node.type === "code") blocks.push(node)
     if ("children" in node) node.children.forEach(visit)
   }
   visit(parseMarkdownSource(body))
   const [block] = blocks
   if (blocks.length !== 1 || !block?.position) return null
-  const fence = body.slice(block.position.start.offset, block.position.end.offset)
-  if (!/^```json[ \t]*\r?\n/.test(fence) || !/\n *```[ \t]*$/.test(fence)) return null
-  return block.value
+  // Markdown can strip indentation from block.value. Compare the original text.
+  const fence = body.slice(block.position.start.offset, block.position.end.offset).replaceAll("\r\n", "\n")
+  return /^```json[ \t]*\n([\s\S]*)\n *```[ \t]*$/.exec(fence)?.[1] ?? null
 }
 
 // PR snapshots bind content more strictly than Buzz, but identity is weaker.
@@ -260,16 +261,20 @@ function commentSourceError(
   }
   const { kind, url, snapshot, sha256: hash, model, runId } = source as JsonRecord
   if (kind !== "github-pr-comment") return "source.kind must be github-pr-comment"
-  const commentId = typeof url === "string" && PR_COMMENT_URL.exec(url)?.[1]
+  const commentId = typeof url === "string" && PR_COMMENT_URL.exec(url)?.[2]
   if (!commentId) return "source.url must identify an onsoonlabs/nabimd PR comment"
   if (snapshot !== `sources/${commentId}.md`) return "source.snapshot must match the comment ID"
-  if (typeof model !== "string" || !/^(claude|gpt)-\S+$/.test(model)) {
+  if (typeof model !== "string" || !/^(claude|gpt)-[a-z0-9][a-z0-9.-]*$/.test(model)) {
     return "source.model must name a claude- or gpt- model"
   }
   const runKey = `${role}RunId`
-  if (typeof runId !== "string" || !runId.trim() || runId !== record[runKey]) {
-    return `source.runId must be non-empty and match ${runKey}`
+  for (const key of [role === "review" ? "reviewerId" : "editorialActor", runKey]) {
+    const id = record[key]
+    if (typeof id !== "string" || !PR_ID_PATTERN.test(id)) {
+      return `${key} must match ${PR_ID_PATTERN.source}`
+    }
   }
+  if (runId !== record[runKey]) return `source.runId must match ${runKey}`
 
   let bytes: Buffer
   try {
@@ -287,10 +292,14 @@ function commentSourceError(
   try {
     const block = commentJsonBlock(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
     if (block === null) return "source.snapshot must contain exactly one json block"
+    const value = JSON.parse(block)
+    if (block !== JSON.stringify(value, null, 2)) {
+      return "source.snapshot JSON must match JSON.stringify(value, null, 2)"
+    }
     const { source: _source, [`${role}Digest`]: _digest, ...payload } = record
     if (
       Object.hasOwn(payload, "model") ||
-      canonicalJson(JSON.parse(block)) !== canonicalJson({ ...payload, model })
+      canonicalJson(value) !== canonicalJson({ ...payload, model })
     ) {
       return "source.snapshot does not match the record and model"
     }
@@ -828,7 +837,7 @@ export function reviewVerdictErrors(
   return errors
 }
 
-function batchSourceErrors(reviews: JsonRecord[], editorial?: JsonRecord | null) {
+export function batchSourceErrors(reviews: JsonRecord[], editorial?: JsonRecord | null) {
   const errors: string[] = []
   const commentReviews = reviews.filter((review) => Object.hasOwn(review, "source"))
   if (commentReviews.length > 0) {
@@ -839,7 +848,7 @@ function batchSourceErrors(reviews: JsonRecord[], editorial?: JsonRecord | null)
       const model = (review.source as JsonRecord)?.model
       return typeof model === "string" ? model.split("-", 1)[0] : undefined
     }))
-    if (!providers.has("claude") || !providers.has("gpt")) {
+    if (reviews.length >= 2 && (!providers.has("claude") || !providers.has("gpt"))) {
       errors.push("PR comment reviews require both Claude and GPT")
     }
   }
@@ -851,15 +860,21 @@ function batchSourceErrors(reviews: JsonRecord[], editorial?: JsonRecord | null)
     errors.push(`Duplicate source.runId: ${editorial.editorialRunId}`)
   }
   const records = editorial ? [...reviews, editorial] : reviews
+  const pullRequests = new Set<string>()
   for (const key of ["url", "sha256"]) {
     const seen = new Set<string>()
     for (const record of records) {
       const value = (record.source as JsonRecord)?.[key]
       if (typeof value !== "string") continue
+      if (key === "url") {
+        const pr = PR_COMMENT_URL.exec(value)?.[1]
+        if (pr) pullRequests.add(pr)
+      }
       if (seen.has(value)) errors.push(`Duplicate source.${key}: ${value}`)
       seen.add(value)
     }
   }
+  if (pullRequests.size > 1) errors.push("All PR comments must belong to the same PR")
   return errors
 }
 

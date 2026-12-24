@@ -4,6 +4,12 @@ import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
+  batchSourceErrors,
+  type LoadedBatch,
+  PROVENANCE_MIN_SEQUENCE,
+  provenanceErrors,
+} from "./batchArtifactSupport"
+import {
   evaluateBankGate,
   loadBatchDirectories,
   publishedBatchHistory,
@@ -105,9 +111,29 @@ const editoriallyCompletedBatches = batches.filter(
 )
 const publishedBatches = publishedBatchHistory(editoriallyCompletedBatches)
 
+function repositoryEvidenceErrors(loaded: LoadedBatch[]) {
+  return loaded.flatMap(({ normalized, reviews = [], editorial, loaderErrors = [] }) => {
+    const { batchId, sequence } = normalized ?? {}
+    if (loaderErrors.length || typeof sequence !== "number" || sequence < PROVENANCE_MIN_SEQUENCE) {
+      return loaderErrors
+    }
+    const context = { repositoryRoot, batchPath: `curriculum/problem-bank/batches/${batchId}`, sequence }
+    const errors = reviews.flatMap((record) => provenanceErrors({
+      ...context, record, role: "review", label: `Review ${record.reviewerId}`,
+    }))
+    if (editorial != null) {
+      errors.push(...provenanceErrors({
+        ...context, record: editorial, role: "editorial", label: "Editorial",
+      }))
+    }
+    errors.push(...batchSourceErrors(reviews, editorial))
+    return errors.map((error) => `${batchId}: ${error}`)
+  })
+}
+
 describe("repository-wide problem-bank integrity", () => {
   it("loads every batch and enforces current publication plus append-only history", () => {
-    expect(batches.flatMap((batch) => batch.loaderErrors ?? [])).toEqual([])
+    expect(repositoryEvidenceErrors(batches)).toEqual([])
     const result = evaluateBankGate({
       batches: publishedBatches,
       published,
@@ -115,6 +141,16 @@ describe("repository-wide problem-bank integrity", () => {
       baselineTracker,
     })
     expect(result.errors).toEqual([])
+  })
+
+  it("rejects missing provenance in an unregistered batch before editorial", async () => {
+    const { stdout } = await run("git", ["rev-parse", "HEAD"])
+    const errors = repositoryEvidenceErrors([{
+      normalized: { batchId: "unregistered", sequence: 28 },
+      reviews: [{ reviewerId: "pending", reviewedHead: stdout.trim() }],
+      editorial: null,
+    }])
+    expect(errors).toContainEqual(expect.stringContaining("requires exactly one of sourceBuzzEventId and source"))
   })
 
   it("keeps frozen legacy evidence intact without promoting its counts", async () => {

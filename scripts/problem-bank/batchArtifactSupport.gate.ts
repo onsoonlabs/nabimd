@@ -366,7 +366,8 @@ describe("GitHub PR comment provenance", async () => {
       delete record.editorialDigest
       record.reviewedHead = head
       record.manifestDigest = manifest.manifestDigest
-      const body = "Verdict\r\n```json\r\n" + JSON.stringify({ model, ...record }) + "\r\n```\r\n"
+      const json = JSON.stringify({ model, ...record }, null, 2).replaceAll("\n", "\r\n")
+      const body = "Verdict\r\n```json\r\n" + json + "\r\n```\r\n"
       const snapshot = `sources/${id}.md`
       await writeFile(resolve(dir, snapshot), body)
       record.source = {
@@ -394,7 +395,25 @@ describe("GitHub PR comment provenance", async () => {
   })
 
   type Fixture = Awaited<ReturnType<typeof fixture>>
-  it.each<[string, (data: Fixture) => void | Promise<void>, string, number?]>([
+  async function editComment({ dir, first }: Fixture, edit: (body: string) => string) {
+    const path = resolve(dir, first.source.snapshot)
+    const body = edit(await readFile(path, "utf8"))
+    await writeFile(path, body)
+    first.source.sha256 = sha256(body)
+  }
+
+  it.each<[string, (data: Fixture) => void | Promise<void>, string | null, number?]>([
+    ["duplicate key", (data) => editComment(data, (body) =>
+      body.replace('"model":', '"model": "gpt-other",\r\n  "model":')), "JSON.stringify"],
+    ["invisible reviewer character", async (data) => {
+      const id = data.first.reviewerId
+      data.first.reviewerId = data.second.reviewerId + "\u200b"
+      await editComment(data, (body) => body.replace(JSON.stringify(id), JSON.stringify(data.first.reviewerId)))
+    }, "reviewerId"],
+    ["one pending review", ({ committed }) => { committed.reviews.pop() }, null],
+    ["second non-JSON block", (data) => editComment(data, (body) =>
+      body + "```text\r\nfail\r\n```\r\n"), "one json block"],
+    ["different PR", ({ second }) => { second.source.url = second.source.url.replace("/1#", "/2#") }, "same PR"],
     ["one byte changed", async ({ dir }) => appendFile(resolve(dir, "sources/1.md"), "!"), "sha256"],
     ["another repository", ({ first }) => { first.source.url = first.source.url.replace("nabimd", "other") }, "source.url"],
     ["shared comment", ({ first, second }) => { second.source = first.source }, "Duplicate source.url"],
@@ -421,22 +440,26 @@ describe("GitHub PR comment provenance", async () => {
       await rename(path, path + ".original")
       await symlink(path + ".original", path)
     }, "source.snapshot"],
-    ["two blocks", async ({ dir, first }) => {
-      const path = resolve(dir, first.source.snapshot)
-      const body = (await readFile(path, "utf8")).repeat(2)
-      await writeFile(path, body)
-      first.source.sha256 = sha256(body)
-    }, "one json block"],
+    ["two blocks", (data) => editComment(data, (body) => body.repeat(2)), "one json block"],
     ["different run", ({ first }) => { first.source.runId = "other" }, "source.runId"],
     ["unreachable head", ({ first }) => { first.reviewedHead = NONEXISTENT_SHA }, "not an ancestor"],
-  ])("rejects %s before editorial", async (_, change, expected, sequence) => {
+  ])("checks %s before editorial", async (_, change, expected, sequence) => {
     const data = await fixture(sequence)
     await change(data)
     const { computed, committed } = data
     const state = checkImageBatch029State({
       computed, committed: { ...committed, reviews: committed.reviews.map(sealReview), editorial: null },
     })
-    expect(state.errors).toContainEqual(expect.stringContaining(expected))
+    if (expected === null) {
+      expect(state).toEqual({
+        status: "awaiting-second-independent-review", errors: [], committedIndependentReviews: 1,
+      })
+      expect(buildImageBatch029Publication({ computed, committed }).errors).toContainEqual(
+        expect.stringContaining("requires 2 independent reviews"),
+      )
+    } else {
+      expect(state.errors).toContainEqual(expect.stringContaining(expected))
+    }
   })
 
   it.each(["PR", "Buzz"])("rejects a review run reused for %s editorial", async (kind) => {

@@ -84,13 +84,19 @@ latest when the alias was committed.
 ## PR comment evidence
 
 From sequence 28, reviews may use GitHub PR comments. Use one source kind
-for all reviews and include at least one Claude and one GPT review when using
-comments. A separate editor can follow the same steps after the reviews are sealed.
+for all reviews. A single comment review can wait for a second review. With
+two or more, include at least one Claude and one GPT review. A separate editor
+can follow the same steps after the reviews are sealed. All review and editorial
+comments for a batch must belong to the same PR.
 
-1. Post each result as a separate comment on the batch PR. Use one code block
+1. Post each result as a separate comment on the batch PR. Use exactly one code block
    opened with ```` ```json ```` for the full record, including `reviewedHead` and,
    for editorial, `reviewDigests`. Omit `source`, `sourceBuzzEventId` and the record's own
    `reviewDigest` or `editorialDigest`. Add the actual `model` name to the block.
+   The block contents must match `JSON.stringify(value, null, 2)` exactly for
+   the parsed value, treating CRLF as LF. Use `^[a-z0-9][a-z0-9._:-]*$` for
+   `reviewerId`, `reviewRunId`, `editorialActor` and `editorialRunId`, and
+   `^(claude|gpt)-[a-z0-9][a-z0-9.-]*$` for `model`.
 2. Download the comment body and save its exact UTF-8 bytes as
    `sources/<comment-id>.md` in the batch. Preserve line endings and the final
    newline, if any. Compute SHA-256 over that file.
@@ -100,6 +106,9 @@ comments. A separate editor can follow the same steps after the reviews are seal
    the relative `snapshot` path, lowercase hex `sha256`, and `runId` matching
    `reviewRunId` or `editorialRunId`. Use a distinct URL, hash and run ID for
    each record. Seal the record with `source` included.
+
+Model names and run IDs are self-reported. One GitHub account posts all
+comments without signatures. This check cannot prove that a model actually ran.
 
 ## Artifact map
 
