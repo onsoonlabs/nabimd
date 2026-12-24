@@ -28,7 +28,7 @@ import {
   type StoredLearning,
 } from "./progress/learningStore"
 import { localDay } from "./progress/collection"
-import { clearRun, resumeRun, saveRun } from "./progress/runStore"
+import { createRunStore } from "./progress/runStore"
 import { playFeedbackSound } from "./sound/feedbackSound"
 import { reportUsage } from "./usage/reportUsage"
 import "./styles/tokens.css"
@@ -114,6 +114,7 @@ function Shell({ route }: { route: Route }) {
     if (panel) dialog.current?.showModal()
   }, [panel])
   const [storage] = useState(resolveLearningStorage)
+  const [runStore] = useState(() => createRunStore(storage))
   const [learning, setLearning] = useState<StoredLearning>(() => loadLearning(storage))
   const [temporary, setTemporary] = useState(!!storage.temporary)
   const progress = learning
@@ -139,11 +140,10 @@ function Shell({ route }: { route: Route }) {
 
   const inRun = route.name === "practice" && !route.doc && !route.mark
   const resetRun = useCallback(() => {
-    clearRun(storage)
     setRun(null)
     credited.current = ""
     if (inRun) navigate({ name: "home" })
-  }, [inRun, storage])
+  }, [inRun])
 
   // Another tab of this app saved progress: take it over instead of
   // overwriting it with this tab's older copy on the next save.
@@ -165,23 +165,24 @@ function Shell({ route }: { route: Route }) {
 
   const clearProgress = useCallback(() => {
     clearLearning(storage)
+    runStore.clear()
     resetRun()
     setReward(undefined)
     lastStored.current = emptyProgress()
     setLearning(lastStored.current)
-  }, [resetRun, storage])
+  }, [resetRun, runStore, storage])
 
   const previousLang = useRef(lang)
   useEffect(() => {
     if (previousLang.current === lang) return
     previousLang.current = lang
-    clearRun(storage)
+    runStore.clear()
     setRun(null)
-  }, [lang, storage])
+  }, [lang, runStore])
 
   useEffect(() => {
-    if (run && run.lang === lang) saveRun(storage, run)
-  }, [lang, run, storage])
+    if (run && run.lang === lang) runStore.save(run)
+  }, [lang, run, runStore])
 
   // Opens what the practice address asks for once the bank is ready: a new
   // today's five, or one document for a mark or a linked id.
@@ -209,7 +210,7 @@ function Shell({ route }: { route: Route }) {
     const day = localDay(new Date())
     if (run && run.lang === lang && run.index < run.items.length) return
     sequence.current += 1
-    const saved = !opening.current && resumeRun(storage, lang, bank.items)
+    const saved = runStore.open(lang, bank.items, !!opening.current)
     if (saved) {
       setRun({
         ...saved,
@@ -233,7 +234,7 @@ function Shell({ route }: { route: Route }) {
       before: langProgress,
     })
     reportUsage("run_start")
-  }, [bank, lang, route, run, single, storage])
+  }, [bank, lang, route, run, single, runStore])
 
   const view = practiceView(route, bank, run, single, lang, focusEditor)
   const currentItem = view.status === "ready" ? view.item : null
@@ -324,14 +325,14 @@ function Shell({ route }: { route: Route }) {
 
   const startRun = useCallback((key?: string) => {
     opening.current = key
-    setRun((current) => {
-      if (key || !current || current.index >= current.items.length) return null
-      if (!current.results[current.index]?.passed) return current
+    if (key || !run || run.index >= run.items.length || !runStore.canContinue(run)) {
+      setRun(null)
+    } else if (run.results[run.index]?.passed) {
       // The editor unmounted on the way home. Offer Next just as on reload.
-      return { ...current, resumedPassIndex: current.index }
-    })
+      setRun({ ...run, resumedPassIndex: run.index })
+    }
     navigate({ name: "practice" })
-  }, [])
+  }, [run, runStore])
 
   const closeConsent = useCallback(() => setConsentOpen(false), [])
 

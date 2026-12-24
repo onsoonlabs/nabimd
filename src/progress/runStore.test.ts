@@ -1,0 +1,130 @@
+import { describe, expect, it, vi } from "vitest"
+import { koreanItems } from "../app/bankKo"
+import { MemoryStorage } from "../test/MemoryStorage"
+import { localDay } from "./collection"
+import { createRunStore } from "./runStore"
+
+const key = "nabimd.run.v1"
+const bank = koreanItems()
+const items = bank.slice(0, 5)
+const ids = items.map((item) => item.problem.id)
+const day = localDay(new Date())
+
+function run(index: number, passed = false) {
+  return {
+    day, lang: "ko" as const, items, index,
+    results: items.map((_, i) => i <= index
+      ? { passed: i < index || passed, source: "private", retriesBefore: 2 }
+      : undefined),
+  }
+}
+
+function twoTabs() {
+  const storage = new MemoryStorage()
+  const first = createRunStore(storage)
+  const second = createRunStore(storage)
+  first.open("ko", bank)
+  first.save(run(0))
+  second.open("ko", bank)
+  return { storage, first, second }
+}
+
+describe("one run store per tab", () => {
+  it("writes only the v1 fields and allows its own sheet replacement", () => {
+    const { storage, first } = twoTabs()
+    first.save(run(1, true))
+    first.save({ ...run(1), items: [items[0]!, bank[5]!, ...items.slice(2)] })
+    expect(JSON.parse(storage.getItem(key)!)).toEqual({
+      day, lang: "ko", ids: [ids[0], bank[5]!.problem.id, ...ids.slice(2)],
+      index: 1, passed: [true, false, false, false, false],
+    })
+  })
+
+  it("leaves a further save untouched across repeated checks until caught up", () => {
+    const { storage, first, second } = twoTabs()
+    first.save(run(2, true))
+    const ahead = storage.getItem(key)
+    const write = vi.spyOn(storage, "setItem")
+    second.save(run(0, true))
+    second.save(run(1))
+    expect(write).not.toHaveBeenCalled()
+    expect(storage.getItem(key)).toBe(ahead)
+    expect(second.canContinue(run(1))).toBe(false)
+    second.save(run(3))
+    expect(JSON.parse(storage.getItem(key)!)).toMatchObject({
+      index: 3, passed: [true, true, true, false, false],
+    })
+  })
+
+  it("keeps a pass from either tab at the same position", () => {
+    const { storage, first, second } = twoTabs()
+    first.save(run(0, true))
+    second.save(run(0))
+    second.save(run(0))
+    expect(second.canContinue(run(0))).toBe(false)
+    expect(second.open("ko", bank)?.results[0]).toEqual({ passed: true })
+    second.save(run(1))
+    first.save(run(1, true))
+    expect(JSON.parse(storage.getItem(key)!)).toMatchObject({
+      index: 1, passed: [true, true, false, false, false],
+    })
+  })
+
+  it("stops saving after deletion, even if identical data returns, until a new start", () => {
+    const { storage, first, second } = twoTabs()
+    const original = storage.getItem(key)!
+    first.save(run(5))
+    second.save(run(1))
+    expect(storage.getItem(key)).toBeNull()
+    expect(second.canContinue(run(1))).toBe(false)
+    storage.setItem(key, original)
+    second.save(run(5))
+    expect(storage.getItem(key)).toBe(original)
+    second.open("ko", bank, true)
+    second.save(run(1))
+    expect(JSON.parse(storage.getItem(key)!)).toMatchObject({ index: 1 })
+  })
+
+  it.each([
+    { day: "2000-01-01" },
+    { lang: "en" },
+    { ids: [...ids].reverse() },
+  ])("protects a different set from writes and completion: %o", (change) => {
+    const { storage, first, second } = twoTabs()
+    const other = JSON.stringify({ ...JSON.parse(storage.getItem(key)!), ...change })
+    storage.setItem(key, other)
+    first.save(run(5))
+    second.save(run(2))
+    second.save(run(5))
+    expect(storage.getItem(key)).toBe(other)
+    expect(second.canContinue(run(2))).toBe(false)
+    second.clear()
+    expect(storage.getItem(key)).toBeNull()
+  })
+
+  it("keeps an unchanged in-memory run across midnight but expires it on reload", () => {
+    const { first, storage } = twoTabs()
+    const yesterday = { ...run(2), day: "2000-01-01" }
+    first.save(yesterday)
+    expect(first.canContinue(yesterday)).toBe(true)
+    expect(createRunStore(storage).open("ko", bank)).toBeNull()
+  })
+
+  it("keeps memory and retries against the last successful write when storage fills", () => {
+    const { first, storage } = twoTabs()
+    vi.spyOn(storage, "setItem").mockImplementationOnce(() => { throw new Error("full") })
+    first.save(run(1))
+    expect(first.canContinue(run(1))).toBe(true)
+    first.save(run(2))
+    expect(JSON.parse(storage.getItem(key)!)).toMatchObject({ index: 2 })
+  })
+
+  it("resumes from temporary storage and replaces a broken snapshot on start", () => {
+    const storage = Object.assign(new MemoryStorage(), { temporary: true })
+    storage.setItem(key, "{")
+    const tab = createRunStore(storage)
+    expect(tab.open("ko", bank)).toBeNull()
+    tab.save(run(2))
+    expect(tab.open("ko", bank)).toMatchObject({ index: 2, items })
+  })
+})

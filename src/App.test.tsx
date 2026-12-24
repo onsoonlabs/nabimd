@@ -2,7 +2,7 @@ import { EditorView } from "@codemirror/view"
 import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { koCardsByMark } from "./content/ko"
+import { koCards, koCardsByMark } from "./content/ko"
 import { LANG_STORAGE_KEY } from "./i18n/text"
 import { App } from "./App"
 
@@ -276,6 +276,69 @@ describe("progress and consent", () => {
 })
 
 describe("several tabs and a withdrawn consent", () => {
+  it("keeps the draft in place and follows the other tab's progress on Start", async () => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    await waitFor(editorView)
+    const key = "nabimd.run.v1"
+    const initial = JSON.parse(localStorage.getItem(key)!)
+    const answer = koCards.find(({ problem }) => problem.id === initial.ids[0])!.problem.target
+    replaceDraft(answer)
+    const ahead = JSON.stringify({ ...initial, index: 2, passed: [true, true, false, false, false] })
+    localStorage.setItem(key, ahead)
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key, newValue: ahead }))
+    })
+    expect(editorView().state.doc.toString()).toBe(answer)
+    await user.click(screen.getByTestId("check"))
+    expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "pass")
+    expect(screen.getByTestId("run-progress")).toHaveTextContent("1/5")
+    expect(localStorage.getItem(key)).toBe(ahead)
+
+    await user.click(screen.getByRole("link", { name: "Nabi Markdown 홈" }))
+    await user.click(screen.getByTestId("start-run"))
+    await waitFor(() => expect(screen.getByTestId("run-progress")).toHaveTextContent("3/5"))
+    expect(screen.getByTestId("practice")).toHaveAttribute("data-problem-id", initial.ids[2])
+  })
+
+  it("does not recreate a completed set and starts fresh from home", async () => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    await waitFor(editorView)
+    const key = "nabimd.run.v1"
+    const { ids } = JSON.parse(localStorage.getItem(key)!)
+    const first = koCards.find(({ problem }) => problem.id === ids[0])!
+    localStorage.removeItem(key)
+    replaceDraft(first.problem.target)
+    await user.click(screen.getByTestId("check"))
+    await user.click(screen.getByTestId("next"))
+    expect(screen.getByTestId("run-progress")).toHaveTextContent("2/5")
+    expect(localStorage.getItem(key)).toBeNull()
+
+    await user.click(screen.getByRole("link", { name: "Nabi Markdown 홈" }))
+    await user.click(screen.getByTestId("start-run"))
+    await waitFor(() => expect(screen.getByTestId("run-progress")).toHaveTextContent("1/5"))
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ index: 0 })
+  })
+
+  it("opens a different set saved while home and leaves it intact on a delayed reset event", async () => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    await waitFor(editorView)
+    const key = "nabimd.run.v1"
+    const initial = JSON.parse(localStorage.getItem(key)!)
+    await user.click(screen.getByRole("link", { name: "Nabi Markdown 홈" }))
+    const ids = [...initial.ids].reverse()
+    const replacement = JSON.stringify({ ...initial, ids })
+    localStorage.setItem(key, replacement)
+    await user.click(screen.getByTestId("start-run"))
+    await waitFor(() => expect(screen.getByTestId("practice")).toHaveAttribute("data-problem-id", ids[0]))
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "nabimd.learning.v1", newValue: null }))
+    })
+    expect(localStorage.getItem(key)).toBe(replacement)
+  })
+
   it("takes over progress another tab saved instead of overwriting it", async () => {
     await renderReady("/")
     const other = {

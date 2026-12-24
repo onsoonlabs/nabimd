@@ -7,54 +7,105 @@ import type { resolveLearningStorage } from "./learningStore"
 type Store = ReturnType<typeof resolveLearningStorage>
 const key = "nabimd.run.v1"
 
-export function clearRun(storage: Store) {
-  try {
-    storage.removeItem(key)
-  } catch {
-    // Storage can become unavailable while practising.
-  }
-}
-
-export function resumeRun(storage: Store, lang: Lang, bank: readonly PracticeItem[]) {
-  try {
-    const raw = storage.getItem(key)
-    if (!raw) return null
-    const { day, lang: savedLang, ids, index, passed } = JSON.parse(raw)
-    if (
-      lang !== savedLang || day !== localDay(new Date()) ||
-      !Array.isArray(ids) || ids.length !== RUN_SIZE || new Set(ids).size !== RUN_SIZE ||
-      !Number.isInteger(index) || index < 0 || index >= RUN_SIZE ||
-      !Array.isArray(passed) || passed.length !== RUN_SIZE ||
-      !passed.every((flag, i) => typeof flag === "boolean" && (i === index || flag === (i < index)))
-    ) return null
-    const items: PracticeItem[] = []
-    for (const id of ids) {
-      const item = bank.find((candidate) => candidate.problem.id === id)
-      if (!item) return null
-      items.push(item)
-    }
-    return { day: day as string, items, index: index as number,
-      results: passed.map((flag) => flag ? { passed: true as const } : undefined) }
-  } catch {
-    return null
-  }
-}
-
-export function saveRun(storage: Store, run: {
+type Run = {
   day: string
   lang: Lang
   items: PracticeItem[]
   index: number
   results: ({ passed: boolean } | undefined)[]
-}) {
-  const { day, lang, index } = run
-  if (run.items.length !== RUN_SIZE || index >= RUN_SIZE) return clearRun(storage)
+}
+
+function parse(raw: string | null, day: string, lang: Lang) {
+  if (!raw) return null
   try {
-    // Project explicitly. Neither answers nor attempts belong in storage.
-    const ids = run.items.map((item) => item.problem.id)
-    const passed = run.results.map((result) => result?.passed === true)
-    storage.setItem(key, JSON.stringify({ day, lang, ids, index, passed }))
+    const saved = JSON.parse(raw)
+    const { ids, index, passed } = saved
+    if (
+      lang !== saved.lang || day !== saved.day ||
+      !Array.isArray(ids) || ids.length !== RUN_SIZE || new Set(ids).size !== RUN_SIZE ||
+      !Number.isInteger(index) || index < 0 || index >= RUN_SIZE ||
+      !Array.isArray(passed) || passed.length !== RUN_SIZE ||
+      !passed.every((flag, i) => typeof flag === "boolean" && (i === index || flag === (i < index)))
+    ) return null
+    return { ids, index: index as number, passed }
   } catch {
-    // The in-memory run is still usable.
+    return null
   }
+}
+
+/** One per tab. Only opening or successfully saving adopts a snapshot.
+ * Merely noticing another tab is ahead must not authorize the next stale check. */
+export function createRunStore(storage: Store) {
+  // null means we opened an empty store; undefined means we lost this set.
+  let base: string | null | undefined
+
+  function open(lang: Lang, bank: readonly PracticeItem[], fresh = false) {
+    try {
+      base = storage.getItem(key)
+    } catch {
+      base = null
+    }
+    if (fresh) return null
+    const day = localDay(new Date())
+    const saved = parse(base, day, lang)
+    if (!saved) return null
+    const items: PracticeItem[] = []
+    for (const id of saved.ids) {
+      const item = bank.find((candidate) => candidate.problem.id === id)
+      if (!item) return null
+      items.push(item)
+    }
+    return { day, items, index: saved.index,
+      results: saved.passed.map((flag) => flag ? { passed: true as const } : undefined) }
+  }
+
+  function clear() {
+    base = undefined
+    try {
+      storage.removeItem(key)
+    } catch {
+      // Storage can become unavailable while practising.
+    }
+  }
+
+  function isCurrent(run: Run) {
+    if (base === undefined) return false
+    const raw = storage.getItem(key)
+    if (raw === base) return true
+    const saved = parse(raw, run.day, run.lang)
+    if (!saved || !saved.ids.every((id, i) => id === run.items[i]?.problem.id)) {
+      base = undefined
+      return false
+    }
+    // Valid passes form a prefix. The further index already includes every
+    // earlier pass; at a tie keep the copy that passed the current sheet.
+    if (saved.index !== run.index) return saved.index < run.index
+    return !saved.passed[run.index] || run.results[run.index]?.passed === true
+  }
+
+  function canContinue(run: Run) {
+    try {
+      return isCurrent(run)
+    } catch {
+      return true // Unreadable storage: keep the in-memory answers.
+    }
+  }
+
+  function save(run: Run) {
+    try {
+      if (!isCurrent(run)) return
+      const { day, lang, index } = run
+      if (run.items.length !== RUN_SIZE || index >= RUN_SIZE) return clear()
+      // Project explicitly. Neither answers nor attempts belong in storage.
+      const ids = run.items.map((item) => item.problem.id)
+      const passed = run.results.map((result) => result?.passed === true)
+      const raw = JSON.stringify({ day, lang, ids, index, passed })
+      storage.setItem(key, raw)
+      base = raw
+    } catch {
+      // The in-memory run is still usable.
+    }
+  }
+
+  return { open, save, clear, canContinue }
 }
