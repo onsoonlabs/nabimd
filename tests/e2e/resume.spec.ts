@@ -73,6 +73,49 @@ test("returning home after a pass keeps all five answers and first tries", async
   await expect(page.getByTestId("done-facts")).toContainText("한 번에 통과한 장: 5장")
 })
 
+test("checking in a lagging tab keeps the third sheet and resumes it from home", async ({ page, context }) => {
+  const other = await context.newPage()
+  await other.goto("./practice")
+  await expect(other.getByTestId("run-progress")).toContainText("2/5", { timeout: 30000 })
+  const answer = targetById.get(await currentProblemId(page))!
+  await replaceDraft(page, answer)
+  await passCurrent(other)
+  await other.getByTestId("next").click()
+  await expect(other.getByTestId("run-progress")).toContainText("3/5")
+  const ahead = await other.evaluate((k) => localStorage.getItem(k), key)
+  expect(JSON.parse(ahead!)).toMatchObject({ index: 2, passed: [true, true, false, false, false] })
+
+  expect(await readDraft(page)).toBe(answer)
+  await check(page)
+  await expect(page.getByTestId("rd-bar")).toHaveAttribute("data-tone", "pass")
+  await expect(page.getByTestId("run-progress")).toContainText("2/5")
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe(ahead)
+  await page.getByRole("link", { name: "Nabi Markdown 홈" }).click()
+  await page.getByTestId("start-run").click()
+  await expect(page.getByTestId("run-progress")).toContainText("3/5")
+  expect(await currentProblemId(page)).toBe(await currentProblemId(other))
+})
+
+test("a lagging tab cannot revive a completed set", async ({ page, context }) => {
+  const other = await context.newPage()
+  await other.goto("./practice")
+  for (const n of [2, 3, 4, 5]) {
+    await expect(other.getByTestId("run-progress")).toContainText(n + "/5", { timeout: 30000 })
+    await passCurrent(other)
+    await other.getByTestId("next").click()
+  }
+  await expect(other.getByTestId("done-cards")).toBeVisible()
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull()
+
+  await passCurrent(page)
+  await page.getByTestId("next").click()
+  await expect(page.getByTestId("run-progress")).toContainText("3/5")
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull()
+  await page.getByRole("link", { name: "Nabi Markdown 홈" }).click()
+  await page.getByTestId("start-run").click()
+  await expect(page.getByTestId("run-progress")).toContainText("1/5")
+})
+
 test("another tab can save progress and then clear the open set", async ({ page, context }) => {
   const id = await currentProblemId(page)
   const other = await context.newPage()
