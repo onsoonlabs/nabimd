@@ -10,24 +10,6 @@ function expandInputForms(
   }
 }
 
-function replacePairedDelimiter(
-  form: readonly string[],
-  from: string,
-  to: string,
-): string[] | null {
-  const openingIndex = form.findIndex((part) => part.endsWith(from))
-  if (openingIndex < 0) return null
-  const closingIndex = form.findIndex(
-    (part, index) => index > openingIndex && part === from,
-  )
-  if (closingIndex < 0) return null
-
-  const alternative = [...form]
-  alternative[openingIndex] = `${form[openingIndex]!.slice(0, -from.length)}${to}`
-  alternative[closingIndex] = to
-  return alternative
-}
-
 const swappedDelimiters: Readonly<Record<string, string>> = {
   "**": "__",
   __: "**",
@@ -204,13 +186,8 @@ export function acceptedGuidedSyntaxInputs(
 /**
  * `[X]` folded to `[x]`.
  *
- * GFM reads both as the same checked item, so a learner who types either one
- * is right. Offering the pair as two *accepted forms* doubled the form array
- * once per box, and a checked list merges onto a single card: fourteen items
- * produced 49,152 complete forms and about 12 MB of hint rows, which
- * `checkpointHintRows` builds on every render whether the Hint is open or
- * not. Folding the case where answers are compared keeps both spellings right
- * and leaves the form count exactly where it was.
+ * GFM accepts both spellings. Fold case during comparison so each checked
+ * box does not double the number of accepted forms.
  *
  * A blank holding `[X]` is a task box and nothing else — every other bracket
  * mark is split into its own group (`[`, `](`, `)`), so this cannot touch a
@@ -244,7 +221,7 @@ export function missedGuidedSyntaxGroups(
   return missed
 }
 
-/** Every form this one group accepts, in the order Hint lists them. */
+/** Every form this one group accepts. */
 export function acceptedGuidedSyntaxGroupInputs(
   checkpoint: SyntaxCheckpoint,
   groupIndex: number,
