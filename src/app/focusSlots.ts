@@ -1,7 +1,8 @@
 import { alignMarkSlots } from "../editor/markSlots"
-import { deriveFocusedBlankSource } from "../content/plaintextStarter"
+import { blankSourceFromStarter, derivePlaintextStarter } from "../content/plaintextStarter"
 import type { MarkdownBlankGuideSource } from "../editor/markdownBlankGuides"
 import type { MarkId } from "./marks"
+import type { PracticeItem } from "./practiceItem"
 
 /**
  * The marks one blank holds. A blank's markers are the target's mark
@@ -45,18 +46,35 @@ export function marksInBlank(markers: string): Set<MarkId> {
  * document where nothing would stay open falls back to every blank, so the
  * learner always has something to write.
  */
+export function blankSourceForItem({ problem, marks }: PracticeItem): MarkdownBlankGuideSource {
+  return focusBlanks(problem.target, problem.starterText, marks)
+}
+
+/** Callers supplying their own guides may also have a custom fallback starter. */
 export function focusedBlankSource(
   target: string,
   starterText: string,
   marks: readonly MarkId[],
   allGuides: MarkdownBlankGuideSource["guides"],
 ): MarkdownBlankGuideSource {
-  const everyBlank = { guides: allGuides, starterText }
-  const focused = deriveFocusedBlankSource(target, (markers) => {
+  return focusBlanks(target, derivePlaintextStarter(target), marks, {
+    guides: allGuides,
+    starterText,
+  })
+}
+
+function focusBlanks(
+  target: string,
+  starterText: string,
+  marks: readonly MarkId[],
+  fallback?: MarkdownBlankGuideSource,
+): MarkdownBlankGuideSource {
+  const focused = blankSourceFromStarter(target, starterText, (markers) => {
     const inBlank = marksInBlank(markers)
     return inBlank.size === 0 || marks.some((mark) => inBlank.has(mark))
   })
-  const base = focused.guides.length > 0 ? focused : everyBlank
+  const base =
+    focused.guides.length > 0 ? focused : fallback ?? blankSourceFromStarter(target, starterText)
   const slots = alignMarkSlots(target, base)
   if (!slots) return base
   const guides: MarkdownBlankGuideSource["guides"][number][] = []

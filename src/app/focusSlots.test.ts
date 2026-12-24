@@ -1,25 +1,25 @@
 import { describe, expect, it } from "vitest"
-import { deriveMarkdownBlankGuides } from "../content/plaintextStarter"
+import { derivePlaintextStarter } from "../content/plaintextStarter"
 import { puzzleKeys, repair } from "../editor/puzzle"
 import { alignMarkSlots } from "../editor/markSlots"
 import { evaluateProblem } from "../engine/evaluateProblem"
 import { englishItems } from "./bankEn"
 import { koreanItems } from "./bankKo"
-import { focusedBlankSource, marksInBlank } from "./focusSlots"
-import type { PracticeItem } from "./practiceItem"
-
-function fill(item: PracticeItem) {
-  const { target, starterText } = item.problem
-  return focusedBlankSource(target, starterText, item.marks, deriveMarkdownBlankGuides(target))
-}
+import { blankSourceForItem, marksInBlank } from "./focusSlots"
 
 describe("fill mode for one document", () => {
+  it("provides the projected starter for every practice document", () => {
+    for (const { problem } of [...koreanItems(), ...englishItems()]) {
+      expect(problem.starterText, problem.id).toBe(derivePlaintextStarter(problem.target))
+    }
+  })
+
   it("writes the title in and leaves only the fences blank on a code-block page", () => {
     const item = koreanItems().find(
       (candidate) =>
         candidate.marks.join() === "code-block" && candidate.problem.target.startsWith("# "),
     )!
-    const source = fill(item)
+    const source = blankSourceForItem(item)
     expect(source.starterText.startsWith("# ")).toBe(true)
     expect(source.guides.map((guide) => guide.markers)).toEqual(["```", "```"])
   })
@@ -31,7 +31,7 @@ describe("fill mode for one document", () => {
 
   it("rebuilds every goal one keypad character at a time with an actionable hint", () => {
     for (const item of [...koreanItems(), ...englishItems()]) {
-      const source = fill(item)
+      const source = blankSourceForItem(item)
       const available = [...puzzleKeys(item.marks), " "]
       let draft = source.starterText
       for (const [index, guide] of source.guides.entries()) {
@@ -51,7 +51,7 @@ describe("fill mode for one document", () => {
 
   it("fits every document: blanks to fill, and the goal is the blanks filled in", () => {
     for (const item of [...koreanItems(), ...englishItems()]) {
-      const source = fill(item)
+      const source = blankSourceForItem(item)
       expect(source.guides.length, item.problem.id).toBeGreaterThan(0)
       expect(alignMarkSlots(item.problem.target, source), item.problem.id).toHaveLength(
         source.guides.length,

@@ -287,40 +287,6 @@ function proseColumns(targetLine: string, starterLine: string): number[] {
   return columns
 }
 
-function guidesForLine(
-  targetLine: string,
-  starterLine: string,
-  lineStart: number,
-): MarkdownBlankGuide[] {
-  const guides: MarkdownBlankGuide[] = []
-  let targetCursor = 0
-
-  const appendGap = (gapEnd: number, starterColumn: number) => {
-    if (gapEnd <= targetCursor) return
-    const markers = hiddenMarkdownMarks(
-      targetLine.slice(targetCursor, gapEnd),
-      starterColumn === 0,
-    )
-    if (markers) {
-      const from = lineStart + starterColumn
-      const previous = guides.at(-1)
-      if (previous?.from === from) previous.markers += markers
-      else guides.push({ from, markers })
-    }
-  }
-
-  const positions = proseColumns(targetLine, starterLine)
-  for (let starterColumn = 0; starterColumn < starterLine.length; starterColumn += 1) {
-    const targetPosition = positions[starterColumn] ?? -1
-    if (targetPosition < 0) continue
-    appendGap(targetPosition, starterColumn)
-    targetCursor = targetPosition + 1
-  }
-
-  appendGap(targetLine.length, starterLine.length)
-  return guides
-}
-
 /**
  * Describes only the positions and lengths of Markdown marks removed from the
  * learner's starter text. The actual characters stay internal and are never
@@ -329,26 +295,7 @@ function guidesForLine(
 export function deriveMarkdownBlankGuides(
   target: string,
 ): MarkdownBlankGuide[] {
-  const normalizedTarget = target.replace(/\r\n?/g, "\n")
-  const starter = derivePlaintextStarter(normalizedTarget)
-  const targetLines = normalizedTarget.split("\n")
-  const starterLines = starter.split("\n")
-  const guides: MarkdownBlankGuide[] = []
-  let lineStart = 0
-
-  for (let lineIndex = 0; lineIndex < starterLines.length; lineIndex += 1) {
-    const starterLine = starterLines[lineIndex] ?? ""
-    guides.push(
-      ...guidesForLine(
-        targetLines[lineIndex] ?? "",
-        starterLine,
-        lineStart,
-      ),
-    )
-    lineStart += starterLine.length + 1
-  }
-
-  return guides
+  return blankSourceFromStarter(target, derivePlaintextStarter(target)).guides
 }
 
 /**
@@ -361,9 +308,18 @@ export function deriveFocusedBlankSource(
   target: string,
   keepBlank: (markers: string) => boolean,
 ): { starterText: string; guides: MarkdownBlankGuide[] } {
+  return blankSourceFromStarter(target, derivePlaintextStarter(target), keepBlank)
+}
+
+/** Reuse the target's plaintext projection. By default every mark stays blank. */
+export function blankSourceFromStarter(
+  target: string,
+  starterText: string,
+  keepBlank: (markers: string) => boolean = () => true,
+): { starterText: string; guides: MarkdownBlankGuide[] } {
   const normalizedTarget = target.replace(/\r\n?/g, "\n")
   const targetLines = normalizedTarget.split("\n")
-  const starterLines = derivePlaintextStarter(normalizedTarget).split("\n")
+  const starterLines = starterText.split("\n")
   const outputLines: string[] = []
   const guides: MarkdownBlankGuide[] = []
   let lineStart = 0

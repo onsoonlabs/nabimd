@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import type { GradableProblem } from "../content/types"
-import { deriveMarkdownBlankGuides } from "../content/plaintextStarter"
-import { focusedBlankSource } from "./focusSlots"
+import { blankSourceForItem } from "./focusSlots"
 import type { FlaggedLineRange } from "../editor/flaggedLine"
 import type { MarkdownBlankGuideSource } from "../editor/markdownBlankGuides"
 import { evaluateProblem } from "../engine/evaluateProblem"
@@ -163,16 +162,7 @@ export function usePracticeSheet(
   const { problem } = item
   // Fill mode leaves blank only the marks this document practises; the
   // others are already written, so the first check is about this mark.
-  const guides = useMemo<MarkdownBlankGuideSource>(
-    () =>
-      focusedBlankSource(
-        problem.target,
-        problem.starterText,
-        item.marks,
-        deriveMarkdownBlankGuides(problem.target),
-      ),
-    [problem, item.marks],
-  )
+  const guides = useMemo(() => blankSourceForItem(item), [item])
   const [draft, setDraft] = useState(() =>
     item.openingKey
       ? item.openingKey + guides.starterText

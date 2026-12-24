@@ -1,7 +1,6 @@
-import { deriveMarkdownBlankGuides } from "../content/plaintextStarter"
 import { alignMarkSlots } from "../editor/markSlots"
 import { evaluateProblem } from "../engine/evaluateProblem"
-import { focusedBlankSource } from "./focusSlots"
+import { blankSourceForItem } from "./focusSlots"
 import type { PracticeItem } from "./practiceItem"
 
 export const quizMarks = ["heading", "bold", "unordered-list", "inline-code", "blockquote"] as const
@@ -12,13 +11,8 @@ export function questions(items: readonly PracticeItem[]) {
     for (const item of items) {
       if (item.mixed || item.marks[0] !== mark) continue
       const { problem } = item
-      const { target, starterText } = problem
-      const base = focusedBlankSource(
-        target,
-        starterText,
-        item.marks,
-        deriveMarkdownBlankGuides(target),
-      )
+      const { target } = problem
+      const base = blankSourceForItem(item)
       const gap = alignMarkSlots(target, base)?.[0]
       if (!gap || gap.to - gap.from > 3 || gap.to === gap.from) continue
       const before = target.slice(0, gap.from)
