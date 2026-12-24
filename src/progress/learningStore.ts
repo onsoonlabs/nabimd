@@ -117,7 +117,7 @@ export function parseLearning(raw: string | null): StoredLearning {
   }
 }
 
-type LearningChange = (current: StoredLearning) => StoredLearning
+export type LearningChange = (current: StoredLearning) => StoredLearning
 
 /** One per tab. Only changes missing from the last stored snapshot need replay. */
 export function createLearningStore(storage: KeyValueStorage) {
@@ -134,6 +134,8 @@ export function createLearningStore(storage: KeyValueStorage) {
   // Each unsaved change keeps the snapshot it was made on, so a deletion
   // drops the ones it invalidated and not those earned afterwards.
   let pending: { change: LearningChange; on: string | null }[] = []
+  /** This tab's changes, saved or not, that no deletion has undone. */
+  let standing: LearningChange[] = []
   // Reads can jump ahead of queued events. Follow the snapshots in event
   // order too, so a deletion still matches the work it invalidated.
   let eventBase = base
@@ -142,6 +144,7 @@ export function createLearningStore(storage: KeyValueStorage) {
   function adopt(raw: string | null) {
     if (raw === null) {
       pending = []
+      standing = []
       eventBase = null
     }
     base = raw
@@ -152,7 +155,6 @@ export function createLearningStore(storage: KeyValueStorage) {
   function sync(event?: StorageEvent) {
     const raw = read()
     let cleared = raw === null && base !== null
-    let dropped = false
     if (event?.key === null || event?.newValue === null) {
       // clear() gives no oldValue. An empty store already observed by this
       // tab separates new checks from the still queued deletion.
@@ -164,10 +166,9 @@ export function createLearningStore(storage: KeyValueStorage) {
       if (!delayed && invalidates) {
         const last = pending.map(({ on }) => on).lastIndexOf(eventBase)
         pending = pending.slice(last + 1)
+        standing = pending.map(({ change }) => change)
         eventBase = null
-        dropped = true
-        // Checks earned after the deletion stay, along with their credit.
-        cleared ||= pending.length === 0
+        cleared = true
       }
       observedDeletion = null
     } else if (cleared) {
@@ -177,8 +178,9 @@ export function createLearningStore(storage: KeyValueStorage) {
       pending = pending.map((entry) => entry.on === eventBase ? { ...entry, on: next } : entry)
       eventBase = next
     }
-    if (!cleared && !dropped && (raw === undefined || raw === base)) return null
-    return { progress: adopt(raw === undefined && !cleared ? base : raw ?? null), cleared }
+    if (!cleared && (raw === undefined || raw === base)) return null
+    // An unreadable store after a deletion: only later checks have a snapshot.
+    return adopt(raw === undefined ? pending.at(-1)?.on ?? null : raw)
   }
 
   function isTemporary() {
@@ -195,6 +197,7 @@ export function createLearningStore(storage: KeyValueStorage) {
     current = change(before)
     if (!pending.length) eventBase = base
     pending.push({ change, on: base })
+    standing.push(change)
     // Never overwrite a snapshot we couldn't read.
     if (raw !== undefined) {
       try {
@@ -210,6 +213,11 @@ export function createLearningStore(storage: KeyValueStorage) {
     return { before, after: current, saved: !isTemporary() }
   }
 
+  /** Whether a change made here is still part of the learner's progress. */
+  function stands(change: LearningChange) {
+    return standing.includes(change) && !(base !== null && read() === null)
+  }
+
   function clear() {
     if (!removeAndVerify(storage, LEARNING_STORAGE_KEY)) return false
     adopt(null)
@@ -221,6 +229,7 @@ export function createLearningStore(storage: KeyValueStorage) {
     update,
     sync,
     clear,
+    stands,
     isTemporary,
   }
 }

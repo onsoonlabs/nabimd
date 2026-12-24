@@ -1151,6 +1151,37 @@ describe("several tabs and a withdrawn consent", () => {
     expect(JSON.parse(localStorage.getItem(key)!).ko.marks["unordered-list"]).toMatchObject({ tries: 1, passes: 1 })
   })
 
+  it.each([true, false])("credits the sheet again when a deletion undid its pass (pass saved: %s)", async (passSaved) => {
+    const user = userEvent.setup()
+    localStorage.setItem(key, JSON.stringify({ v: 1, blankPage: false }))
+    await renderReady(`/practice?doc=${listCard.id}`)
+    await waitFor(editorView)
+    const block = () => { throw new Error("full") }
+    const write = vi.spyOn(localStorage, "setItem")
+    try {
+      if (!passSaved) write.mockImplementationOnce(block)
+      await passCurrent(user)
+      const oldValue = localStorage.getItem(key)
+      localStorage.removeItem(key)
+      if (!passSaved) {
+        localStorage.setItem(key, otherTab)
+        write.mockImplementationOnce(block)
+      }
+      // The setting changes after the deletion, before its event arrives.
+      await user.click(screen.getByTestId("blank-page-toggle"))
+      act(() => {
+        window.dispatchEvent(new StorageEvent("storage", { key, oldValue }))
+      })
+    } finally {
+      write.mockRestore()
+    }
+    replaceDraft("")
+    await passCurrent(user)
+    const saved = JSON.parse(localStorage.getItem(key)!)
+    expect(saved.blankPage).toBe(true)
+    expect(saved.ko.marks["unordered-list"]).toMatchObject({ tries: 1, passes: 1 })
+  })
+
   it("keeps only the new pass before and after a delayed deletion event", async () => {
     const user = userEvent.setup()
     localStorage.setItem(key, otherTab)
