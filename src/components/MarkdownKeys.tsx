@@ -24,8 +24,11 @@ export function MarkdownKeys({
   const { t } = useText()
   const [numbers, setNumbers] = useState(false)
   const keys = puzzleKeys(marks, highlight)
-  const split = keys.length > 8
-  const visible = !split ? keys : keys.filter((key) => /[0-9.]/.test(key) === numbers)
+  const numeric = (key: string) => /[0-9.]/.test(key)
+  const split = keys.length > 8 && keys.some(numeric)
+  const visible = !split ? keys : keys.filter((key) => numeric(key) === numbers)
+  // Nine symbols leave one cell for Next in the two-row mobile grid.
+  const compactNext = visible.length > 8
   const alternate = split && highlight && keys.includes(highlight) && !visible.includes(highlight)
   function press(key: string) {
     if (onKey) return onKey(key)
@@ -91,8 +94,13 @@ export function MarkdownKeys({
         <Delete aria-hidden="true" size={22} />
       </button>
       {fill ? (
-        <button className="rd-key rd-key--text" onClick={() => press("next")} type="button">
-          {t("editor.nextSlot")} <ArrowRight aria-hidden="true" size={18} />
+        <button
+          aria-label={t("editor.nextSlot")}
+          className={compactNext ? "rd-key" : "rd-key rd-key--text"}
+          onClick={() => press("next")}
+          type="button"
+        >
+          {!compactNext && t("editor.nextSlot")} <ArrowRight aria-hidden="true" size={18} />
         </button>
       ) : null}
     </div>

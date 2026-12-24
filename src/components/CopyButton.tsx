@@ -1,6 +1,17 @@
-import { useState } from "react"
+import { createContext, useContext, useState, type ReactNode } from "react"
 import { useText } from "../i18n/useText"
 import type { TextKey } from "../i18n/text"
+
+type CopyResult = { value: string; html?: string; success: boolean }
+const CopyContext = createContext<{
+  last?: CopyResult
+  copied: (result: CopyResult) => void
+} | null>(null)
+
+export function CopyGroup({ children }: { children: ReactNode }) {
+  const [last, copied] = useState<CopyResult>()
+  return <CopyContext.Provider value={{ last, copied }}>{children}</CopyContext.Provider>
+}
 
 export function CopyButton({
   value,
@@ -12,7 +23,8 @@ export function CopyButton({
   label?: TextKey
 }) {
   const { t } = useText()
-  const [result, setResult] = useState<{ value: string; html?: string; success: boolean }>()
+  const group = useContext(CopyContext)
+  const [result, setResult] = useState<CopyResult>()
   async function copy() {
     try {
       if (html) {
@@ -22,7 +34,9 @@ export function CopyButton({
         })
         await navigator.clipboard.write([content])
       } else await navigator.clipboard.writeText(value)
-      setResult({ value, html, success: true })
+      const success = { value, html, success: true }
+      setResult(success)
+      group?.copied(success)
     } catch {
       setResult({ value, html, success: false })
     }
@@ -35,6 +49,7 @@ export function CopyButton({
       {result &&
         result.value === value &&
         result.html === html &&
+        (!result.success || !group || group.last === result) &&
         (result.success ? (
           <span role="status">{t("act.copied")}</span>
         ) : (
