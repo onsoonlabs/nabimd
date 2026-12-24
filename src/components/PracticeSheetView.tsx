@@ -649,6 +649,7 @@ function VerdictBar({
 export function PracticeSheetView({
   reward,
   item,
+  initialRetries,
   progress,
   blankPage,
   onBlankPageChange,
@@ -660,6 +661,7 @@ export function PracticeSheetView({
 }: {
   reward?: ReactNode
   item: PracticeItem
+  initialRetries?: number
   progress: LangProgress
   blankPage: boolean
   onBlankPageChange: (blank: boolean) => void
@@ -676,6 +678,7 @@ export function PracticeSheetView({
   const viewRef = useRef<EditorView | null>(null)
   const sheet = usePracticeSheet(item, {
     blankPage,
+    initialRetries,
     onBlankPageChange,
     onChecked,
   })

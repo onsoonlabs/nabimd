@@ -434,6 +434,119 @@ describe("practice", () => {
   })
 })
 
+describe("resuming today's five", () => {
+  const key = "nabimd.run.v1"
+  const warning = "다섯 장의 진행을 저장하지 못했다. 새로고침하면 이전 상태가 열릴 수 있다."
+
+  async function finishFive(user: ReturnType<typeof userEvent.setup>) {
+    for (let i = 0; i < 5; i++) {
+      await passCurrent(user)
+      await user.click(screen.getByTestId("next"))
+    }
+  }
+
+  async function missAndReturn(user: ReturnType<typeof userEvent.setup>) {
+    await renderReady("/practice")
+    await waitFor(editorView)
+    await user.click(screen.getByTestId("check"))
+    expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "retry")
+    await user.click(screen.getByRole("link", { name: "Nabi Markdown 홈" }))
+    await user.click(screen.getByTestId("start-run"))
+    await waitFor(editorView)
+  }
+
+  it("starts an unpassed first sheet when completion could not delete the fifth", async () => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    const remove = localStorage.removeItem.bind(localStorage)
+    const spy = vi.spyOn(localStorage, "removeItem").mockImplementation((k) => {
+      if (k === key) throw new Error("blocked")
+      remove(k)
+    })
+    try {
+      await finishFive(user)
+    } finally {
+      spy.mockRestore()
+    }
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ index: 4, passed: Array(5).fill(true) })
+    expect.soft(screen.queryByRole("alert")).toHaveTextContent(warning)
+    await user.click(screen.getByTestId("again"))
+    expect(await screen.findByTestId("run-progress")).toHaveTextContent("1/5")
+    await waitFor(editorView)
+    expect(screen.queryByTestId("next")).not.toBeInTheDocument()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ index: 0, passed: Array(5).fill(false) })
+  })
+
+  it.each(["saved", "skipped"])("clears the run warning when the next save is %s", async (status) => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    await waitFor(editorView)
+    const write = localStorage.setItem.bind(localStorage)
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((k, value) => {
+      if (k === key) throw new Error("full")
+      write(k, value)
+    })
+    try {
+      await user.click(screen.getByTestId("check"))
+    } finally {
+      spy.mockRestore()
+    }
+    expect(screen.getByRole("alert")).toHaveTextContent(warning)
+    if (status === "skipped") {
+      const initial = JSON.parse(localStorage.getItem(key)!)
+      localStorage.setItem(key, JSON.stringify({ ...initial, index: 1, passed: [true, false, false, false, false] }))
+    }
+    await passCurrent(user)
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("shows only the learning warning when both writes fail", async () => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    await waitFor(editorView)
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation(() => { throw new Error("full") })
+    try {
+      await user.click(screen.getByTestId("check"))
+    } finally {
+      spy.mockRestore()
+    }
+    expect(screen.getByRole("alert")).toHaveTextContent("저장할 수 없어")
+  })
+
+  it("counts a miss before visiting home in the summary and offers one rewrite", async () => {
+    const user = userEvent.setup()
+    await missAndReturn(user)
+    await finishFive(user)
+    expect(screen.getByTestId("done-facts")).toHaveTextContent("한 번에 통과한 장: 4장")
+    expect(screen.getAllByRole("button", { name: / 다시 쓰기$/ })).toHaveLength(1)
+  })
+
+  it("offers the answer on the second miss across home and resets on replacement", async () => {
+    const user = userEvent.setup()
+    await missAndReturn(user)
+    await user.click(screen.getByTestId("check"))
+    expect(screen.getByTestId("show-answer")).toBeEnabled()
+    await user.click(screen.getByTestId("another"))
+    await waitFor(editorView)
+    await user.click(screen.getByTestId("check"))
+    expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "retry")
+    expect(screen.queryByTestId("show-answer")).not.toBeInTheDocument()
+  })
+
+  it("omits first tries when reloaded on the unpassed first sheet", async () => {
+    const user = userEvent.setup()
+    goTo("/practice")
+    const first = render(<App />)
+    await waitFor(editorView)
+    await user.click(screen.getByTestId("check"))
+    first.unmount()
+    await renderReady("/practice")
+    await finishFive(user)
+    expect(screen.getByTestId("done-facts")).not.toHaveTextContent("한 번에 통과한 장")
+  })
+})
+
 describe("progress and consent", () => {
   it.each([
     { learningFails: true, runFails: true },

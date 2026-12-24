@@ -225,6 +225,7 @@ export const en: Readonly<Record<TextKey, string>> = {
 
   "practice.home": "Home",
   "practice.runProgress": "Today’s five {current}/{total}",
+  "practice.saveFailed": "Today's five could not be saved. A reload may open an earlier state.",
   "practice.another": "Another document",
   "practice.instructionMarks": "This time:",
   "practice.slotHelp": "Fill the blanks with marks using the buttons below or your keyboard.",

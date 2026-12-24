@@ -37,6 +37,8 @@ function parse(raw: string | null, day: string, lang: Lang) {
 export function createRunStore(storage: Store) {
   // null means we opened an empty store; undefined means we lost this set.
   let base: string | null | undefined
+  // A failed completion must not reopen the same snapshot in this tab.
+  let completedRaw: string | null = null
 
   function open(lang: Lang, bank: readonly PracticeItem[], fresh = false) {
     try {
@@ -44,7 +46,7 @@ export function createRunStore(storage: Store) {
     } catch {
       base = null
     }
-    if (fresh) return null
+    if (fresh || base === completedRaw) return null
     const day = localDay(new Date())
     const saved = parse(base, day, lang)
     if (!saved) return null
@@ -61,12 +63,11 @@ export function createRunStore(storage: Store) {
   function clear() {
     if (!removeAndVerify(storage, key)) return false
     base = undefined
+    completedRaw = null
     return true
   }
 
-  function isCurrent(run: Run) {
-    if (base === undefined) return false
-    const raw = storage.getItem(key)
+  function isCurrent(run: Run, raw: string | null) {
     if (raw === base) return true
     const saved = parse(raw, run.day, run.lang)
     if (!saved || !saved.ids.every((id, i) => id === run.items[i]?.problem.id)) {
@@ -80,26 +81,35 @@ export function createRunStore(storage: Store) {
   }
 
   function canContinue(run: Run) {
+    if (base === undefined) return false
     try {
-      return isCurrent(run)
+      return isCurrent(run, storage.getItem(key))
     } catch {
       return true // Unreadable storage: keep the in-memory answers.
     }
   }
 
-  function save(run: Run) {
+  function save(run: Run): "saved" | "skipped" | "failed" {
+    if (base === undefined) return "skipped"
     try {
-      if (!isCurrent(run)) return
+      const current = storage.getItem(key)
+      if (!isCurrent(run, current)) return "skipped"
       const { day, lang, index } = run
-      if (run.items.length !== RUN_SIZE || index >= RUN_SIZE) return clear()
+      if (run.items.length !== RUN_SIZE || index >= RUN_SIZE) {
+        if (clear()) return "saved"
+        completedRaw = current
+        return "failed"
+      }
       // Project explicitly. Neither answers nor attempts belong in storage.
       const ids = run.items.map((item) => item.problem.id)
       const passed = run.results.map((result) => result?.passed === true)
       const raw = JSON.stringify({ day, lang, ids, index, passed })
       storage.setItem(key, raw)
       base = raw
+      completedRaw = null
+      return "saved"
     } catch {
-      // The in-memory run is still usable.
+      return "failed"
     }
   }
 

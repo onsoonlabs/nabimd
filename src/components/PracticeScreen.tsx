@@ -19,6 +19,7 @@ export type PracticeView =
       /** Today's five only: which document of how many. */
       position?: { current: number; total: number }
       passed?: boolean
+      initialRetries?: number
       isLast: boolean
       /** Focus the editor on open (the learner advanced by keyboard). */
       focusEditor: boolean
@@ -131,6 +132,7 @@ export function PracticeScreen({
           reward={reward}
           blankPage={blankPage}
           focusOnOpen={view.focusEditor}
+          initialRetries={view.initialRetries}
           item={view.item}
           nextLabel={view.isLast ? t("bar.finish") : t("bar.next")}
           onBlankPageChange={onBlankPageChange}

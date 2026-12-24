@@ -229,6 +229,7 @@ export const ko = {
 
   "practice.home": "홈으로",
   "practice.runProgress": "오늘의 다섯 장 {current}/{total}",
+  "practice.saveFailed": "다섯 장의 진행을 저장하지 못했다. 새로고침하면 이전 상태가 열릴 수 있다.",
   "practice.another": "다른 장",
   "practice.instructionMarks": "이번 기호:",
   "practice.slotHelp": "아래 버튼이나 키보드로 빈칸에 기호만 넣는다.",

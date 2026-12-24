@@ -55,6 +55,41 @@ test("reload keeps the sheet and passes without storing answers", async ({ page 
   expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull()
 })
 
+test("another five starts at an unpassed first sheet after a failed deletion", async ({ page }) => {
+  await page.evaluate((key) => {
+    const remove = Storage.prototype.removeItem
+    Storage.prototype.removeItem = function (k) {
+      if (k === key) throw new Error("blocked")
+      remove.call(this, k)
+    }
+  }, key)
+  for (const n of [2, 3, 4, 5]) {
+    await expect(page.getByTestId("run-progress")).toContainText(n + "/5")
+    await passCurrent(page)
+    await page.getByTestId("next").click()
+  }
+  await expect(page.getByRole("alert")).toContainText("다섯 장의 진행을 저장하지 못했다.")
+  await page.getByTestId("again").click()
+  await expect(page.getByTestId("run-progress")).toContainText("1/5")
+  await expect(page.getByTestId("check")).toBeEnabled()
+  await expect(page.getByTestId("next")).toHaveCount(0)
+  await expect(page.getByRole("alert")).toHaveCount(0)
+})
+
+test("returning home after a miss keeps the rewrite and four first tries", async ({ page }) => {
+  await check(page)
+  await expect(page.getByTestId("rd-bar")).toHaveAttribute("data-tone", "retry")
+  await page.getByRole("link", { name: "Nabi Markdown 홈" }).click()
+  await page.getByTestId("start-run").click()
+  for (const n of [2, 3, 4, 5]) {
+    await expect(page.getByTestId("run-progress")).toContainText(n + "/5")
+    await passCurrent(page)
+    await page.getByTestId("next").click()
+  }
+  await expect(page.getByTestId("done-facts")).toContainText("한 번에 통과한 장: 4장")
+  await expect(page.getByTestId("done-cards").getByRole("button", { name: / 다시 쓰기$/ })).toHaveCount(1)
+})
+
 test("returning home after a pass keeps all five answers and first tries", async ({ page }) => {
   const { ids } = JSON.parse((await page.evaluate((k) => localStorage.getItem(k), key))!)
   await passCurrent(page)

@@ -158,6 +158,7 @@ export function usePracticeSheet(
   item: PracticeItem,
   options: {
     blankPage: boolean
+    initialRetries?: number
     onBlankPageChange: (blank: boolean) => void
     onChecked: (result: SheetResult) => void
   },
@@ -172,7 +173,7 @@ export function usePracticeSheet(
       : startingDraft(guides, options.blankPage),
   )
   const [verdict, setVerdict] = useState<SheetVerdict | null>(null)
-  const [retries, setRetries] = useState(0)
+  const [retries, setRetries] = useState(options.initialRetries ?? 0)
   const [hintStep, setHintStep] = useState<HintStep>(0)
   const [answerShown, setAnswerShown] = useState(false)
   const [showInvisibles, setShowInvisibles] = useState(false)
