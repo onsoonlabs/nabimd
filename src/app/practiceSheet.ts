@@ -3,6 +3,7 @@ import type { GradableProblem } from "../content/types"
 import { blankSourceForItem } from "./focusSlots"
 import type { FlaggedLineRange } from "../editor/flaggedLine"
 import type { MarkdownBlankGuideSource } from "../editor/markdownBlankGuides"
+import { alignMarkSlots } from "../editor/markSlots"
 import { evaluateProblem } from "../engine/evaluateProblem"
 import { createEvaluationContext } from "../engine/evaluationContext"
 import { diagnoseMatchFailure } from "../engine/matchDiagnostics"
@@ -53,6 +54,38 @@ function lineNumberAt(source: string, offset: number): number {
     if (source.charCodeAt(index) === 10) line += 1
   }
   return line
+}
+
+// Fill mode preserves line numbers even when an unclosed block swallows
+// the rest of the document and the engine cannot align its observed range.
+function missingClosingFence(
+  problem: GradableProblem,
+  evaluation: MatchFailure,
+  draft: string,
+  guides: MarkdownBlankGuideSource,
+) {
+  const failure = evaluation.failures.find(
+    ({ check }) => check.kind === "code-block" && check.requireClosedFence,
+  )
+  const range = failure?.diagnostic?.expectedRange
+  if (!failure || !range) return null
+
+  const first = lineNumberAt(problem.target, range.start)
+  const last = lineNumberAt(problem.target, range.end - 1)
+  const slots = alignMarkSlots(draft, guides)
+  const fences = slots?.filter((slot) => slot.markers === "```")
+  const open = fences?.find((slot) => lineNumberAt(draft, slot.from) === first)
+  const close = fences?.find((slot) => lineNumberAt(draft, slot.from) === last)
+  if (!open || !close || close.from !== close.to) return null
+  const marker = draft.slice(open.from, open.to)
+  if (marker !== open.expected && marker !== "~~~") return null
+
+  // Only collapse additional failures if closing this block resolves them.
+  if (evaluation.failures.length > 1) {
+    const closed = draft.slice(0, close.from) + marker + draft.slice(close.from)
+    if (evaluateProblem(problem, closed).status !== "matched") return null
+  }
+  return { failure, line: { from: last, to: last } }
 }
 
 /**
@@ -215,17 +248,18 @@ export function usePracticeSheet(
       })
       return
     }
+    const closing = startedBlank ? null : missingClosingFence(problem, evaluation, draft, guides)
     setRetries((count) => count + 1)
     setVerdict({
       kind: "retry",
       id,
       source: draft.trim() ? draft : null,
-      message: evaluation.message,
-      messageKey: evaluation.messageKey,
-      lines: failureLines(problem, evaluation, draft),
-      failedLines: allFailureLines(problem, evaluation, draft),
+      message: closing ? closing.failure.message : evaluation.message,
+      messageKey: closing ? closing.failure.messageKey : evaluation.messageKey,
+      lines: closing?.line ?? failureLines(problem, evaluation, draft),
+      failedLines: closing ? [closing.line] : allFailureLines(problem, evaluation, draft),
     })
-  }, [problem, retries, item.marks])
+  }, [problem, retries, item.marks, startedBlank, guides])
 
   const changeDraft = useCallback((value: string) => {
     draftRef.current = value

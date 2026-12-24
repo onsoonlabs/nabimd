@@ -10,11 +10,11 @@ import { LANG_STORAGE_KEY } from "../i18n/text"
 const problem = koCardsByMark.list[0]!.problem
 const guidance = "마지막으로 확인한 모습이다. 위의 목표와 비교한다."
 
-async function openSheet(lang = "ko") {
+async function openSheet(lang = "ko", doc?: string) {
   const user = userEvent.setup()
   localStorage.setItem(LANG_STORAGE_KEY, lang)
   const id = lang === "ko" ? problem.id : "l1-inline-code-blue-value"
-  window.history.replaceState(null, "", `/practice?doc=${id}`)
+  window.history.replaceState(null, "", `/practice?doc=${doc ?? id}`)
   render(<App />)
   const view = EditorView.findFromDOM(await screen.findByRole("textbox"))!
   return {
@@ -85,4 +85,15 @@ it("drops the last check when another document opens", async () => {
   )
   await click("another")
   expect(screen.queryByTestId("rd-mine")).toBeNull()
+})
+
+it("counts the opening fence as correct and names only the empty eighth line", async () => {
+  const { click, view } = await openSheet("ko", "ko-code-block-moa-build")
+  act(() => view.dispatch(view.state.replaceSelection("```")))
+  await click("check")
+  expect(screen.getByTestId("rd-status")).toHaveTextContent("8번째 줄")
+  expect(screen.getByText("맞은 자리 1")).toBeInTheDocument()
+  expect(screen.getByText("다시 쓸 자리 1")).toBeInTheDocument()
+  expect(view.state.doc.line(5).text).toBe("```")
+  expect(view.state.selection.main.head).toBe(view.state.doc.line(8).from)
 })

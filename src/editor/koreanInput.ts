@@ -5,7 +5,9 @@ import {
   Transaction,
 } from "@codemirror/state"
 
-const WON_SIGN = "₩"
+export function normalizeWonSign(text: string): string {
+  return text.replaceAll("₩", "`")
+}
 
 /**
  * macOS Korean input sources type ₩ on the backtick key, which would lock
@@ -31,11 +33,12 @@ export function wonSignToBacktick(): Extension {
     const changes: ChangeSpec[] = []
     transaction.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
       const text = inserted.toString()
-      if (text.includes(WON_SIGN)) touched = true
+      const insert = normalizeWonSign(text)
+      if (insert !== text) touched = true
       changes.push({
         from: fromA,
         to: toA,
-        insert: text.replaceAll(WON_SIGN, "`"),
+        insert,
       })
     })
     if (!touched) return transaction

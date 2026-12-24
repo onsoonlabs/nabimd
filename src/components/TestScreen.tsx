@@ -1,8 +1,10 @@
-import { type KeyboardEvent, useEffect, useMemo, useState } from "react"
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { markNameKey } from "../app/marks"
 import { questions, quizMarks, remaining } from "../app/quiz"
 import { navigate } from "../app/routes"
 import type { BankState } from "../app/useBank"
+import { derivePlaintextStarter } from "../content/plaintextStarter"
+import { normalizeWonSign } from "../editor/koreanInput"
 import { useText } from "../i18n/useText"
 import { CopyButton } from "./CopyButton"
 import { MarkdownKeys } from "./MarkdownKeys"
@@ -48,10 +50,16 @@ export function TestScreen({ bank }: { bank: BankState }) {
   const [round, retry] = useState(0)
   const [results, record] = useState<boolean[]>([])
   const [input, write] = useState("")
+  const composing = useRef(false)
+  const scoreHeading = useRef<HTMLHeadingElement>(null)
   const choices = useMemo(() => (bank.status === "ready" ? questions(bank.items) : []), [bank])
   const items = choices.map((list) => list[round % list.length]!)
   const item = items[results.length]
   const finished = !!end && (!seconds || !item)
+  const goal = useMemo(() => (item ? derivePlaintextStarter(item.line) : ""), [item])
+  useEffect(() => {
+    if (finished) scoreHeading.current?.focus()
+  }, [finished])
   useEffect(() => {
     let live = true
     Promise.resolve(document.fonts?.ready).then(() => {
@@ -76,6 +84,7 @@ export function TestScreen({ bank }: { bank: BankState }) {
     }
   }, [end, finished])
   function begin() {
+    composing.current = false
     write("")
     record([])
     update(60)
@@ -92,9 +101,18 @@ export function TestScreen({ bank }: { bank: BankState }) {
   }
   const score = t("quiz.score", { count: results.filter(Boolean).length })
   const missed = items.find((_, index) => !results[index])
+  // Keep the same live region mounted before the first question and on retry.
+  const announcement = (
+    <span id="quiz-question" className="visually-hidden" aria-live="polite" aria-atomic="true">
+      {end && !finished && item
+        ? t("quiz.question", { number: results.length + 1, mark: t(markNameKey(item.mark)), goal })
+        : null}
+    </span>
+  )
   if (!end)
     return (
       <main className="page intro">
+        {announcement}
         <h1>{t("nav.test")}</h1>
         <h2>{t("quiz.intro")}</h2>
         <p>{t("quiz.info")}</p>
@@ -115,7 +133,8 @@ export function TestScreen({ bank }: { bank: BankState }) {
   if (finished || !item)
     return (
       <main className="page score">
-        <h1>{score}</h1>
+        {announcement}
+        <h1 ref={scoreHeading} tabIndex={-1}>{score}</h1>
         {items.map(({ mark }, index) => (
           <div className="result-line" key={mark}>
             {t(markNameKey(mark))}
@@ -125,6 +144,10 @@ export function TestScreen({ bank }: { bank: BankState }) {
               <button
                 className="rd-link"
                 type="button"
+                aria-label={t("quiz.review", {
+                  result: t(index >= results.length ? "quiz.late" : "quiz.no"),
+                  mark: t(markNameKey(mark)),
+                })}
                 onClick={() => navigate({ name: "practice", mark })}
               >
                 {t(index >= results.length ? "quiz.late" : "quiz.no")} →
@@ -158,6 +181,7 @@ export function TestScreen({ bank }: { bank: BankState }) {
     )
   return (
     <main className="rd-main rd-practice quiz" data-question={item.id}>
+      {announcement}
       <h1>
         {t("nav.test")} · {results.length + 1}/5{" "}
         <time role="timer">{t("quiz.time", { seconds })}</time>
@@ -166,6 +190,9 @@ export function TestScreen({ bank }: { bank: BankState }) {
         <div className="rd-doc">
           <RenderedDocumentBody labels={labels} source={item.line} />
         </div>
+        <span className="visually-hidden" id="quiz-gap">
+          {t("quiz.gap", { before: item.prefix, after: goal.slice(item.prefix.length) })}
+        </span>
         <div className="quiz-row">
           {item.prefix}
           <label className="quiz-field">
@@ -184,12 +211,24 @@ export function TestScreen({ bank }: { bank: BankState }) {
             <input
               type="text"
               aria-label={t("quiz.input")}
+              aria-describedby="quiz-question quiz-gap"
               value={input}
               maxLength={8}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing) submit(false)
+                if (e.key === "Enter" && !e.repeat && !composing.current && !e.nativeEvent.isComposing)
+                  submit(false)
               }}
-              onChange={(e) => write(e.target.value)}
+              onCompositionStart={() => {
+                composing.current = true
+              }}
+              onCompositionEnd={(e) => {
+                composing.current = false
+                write(normalizeWonSign(e.currentTarget.value))
+              }}
+              onChange={(e) => {
+                const value = e.currentTarget.value
+                write(composing.current ? value : normalizeWonSign(value))
+              }}
               autoComplete="off"
               spellCheck={false}
             />
