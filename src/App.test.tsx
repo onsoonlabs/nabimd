@@ -208,6 +208,76 @@ describe("practice", () => {
     })
   })
 
+  it("credits both passes when reopening the same mark from home", async () => {
+    const user = userEvent.setup()
+    await renderReady("/")
+    const openHeading = async () => {
+      const map = within(screen.getByTestId("mark-map"))
+      await user.click(map.getByRole("button", { name: /제목/ }))
+      await waitFor(editorView)
+      return screen.getByTestId("practice").getAttribute("data-problem-id")
+    }
+    const first = await openHeading()
+    await passCurrent(user)
+    await user.click(screen.getByRole("link", { name: "Nabi Markdown 홈" }))
+    const second = await openHeading()
+    await passCurrent(user)
+
+    expect(JSON.parse(localStorage.getItem("nabimd.learning.v1")!)).toMatchObject({
+      ko: { marks: { heading: { tries: 2, passes: 2 } } },
+      collection: { docs: [`ko:${first}`, `ko:${second}`] },
+    })
+    expect(second).not.toBe(first)
+  })
+
+  it("credits the same linked document again on browser Back from home", async () => {
+    const user = userEvent.setup()
+    await renderReady(`/practice?doc=${listCard.id}`)
+    await passCurrent(user)
+    await user.click(screen.getByRole("link", { name: "Nabi Markdown 홈" }))
+    expect(screen.getByTestId("mark-map")).toBeInTheDocument()
+    act(() => window.history.back())
+    await waitFor(editorView)
+    expect(screen.getByTestId("practice")).toHaveAttribute("data-problem-id", listCard.id)
+    await passCurrent(user)
+
+    expect(JSON.parse(localStorage.getItem("nabimd.learning.v1")!)).toMatchObject({
+      ko: { marks: { "unordered-list": { tries: 2, passes: 2 } } },
+    })
+  })
+
+  it("keeps one credited editor across guide and collection dialogs", async ({ onTestFinished }) => {
+    // jsdom lacks the modal dialog methods.
+    const proto = HTMLDialogElement.prototype
+    if (!proto.showModal) {
+      proto.showModal = function () { this.open = true }
+      proto.close = function () {
+        this.open = false
+        this.dispatchEvent(new Event("close"))
+      }
+      onTestFinished(() => {
+        Reflect.deleteProperty(proto, "showModal")
+        Reflect.deleteProperty(proto, "close")
+      })
+    }
+    const user = userEvent.setup()
+    await renderReady(`/practice?doc=${listCard.id}`)
+    await passCurrent(user)
+    const editor = editorView()
+    for (const name of ["기호 사전", "나비 도감"]) {
+      await user.click(screen.getByRole("link", { name }))
+      const dialog = screen.getByRole("dialog", { name })
+      await user.click(within(dialog).getByRole("button", { name: "닫기" }))
+      expect(dialog).not.toBeInTheDocument()
+      expect(editorView()).toBe(editor)
+    }
+    replaceDraft("")
+    await passCurrent(user)
+    expect(JSON.parse(localStorage.getItem("nabimd.learning.v1")!)).toMatchObject({
+      ko: { marks: { "unordered-list": { tries: 1, passes: 1 } } },
+    })
+  })
+
   it("goes back home with the browser's back button", async () => {
     const user = userEvent.setup()
     await renderReady("/")

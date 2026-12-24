@@ -49,8 +49,8 @@ type Run = {
 
 /** One mark (or one linked document) practised open-endedly. */
 type Single = {
-  /** Which route and language this pick answers. */
-  key: string
+  /** Null after leaving practice. Keep the item for avoidance and language changes. */
+  key: string | null
   seq: number
   item: PracticeItem | null
 }
@@ -190,7 +190,11 @@ function Shell({ route }: { route: Route }) {
   // Opens what the practice address asks for once the bank is ready: a new
   // today's five, or one document for a mark or a linked id.
   useEffect(() => {
-    if (route.name !== "practice" || bank.status !== "ready") return
+    if (route.name !== "practice") {
+      if (single?.key) setSingle({ ...single, key: null })
+      return
+    }
+    if (bank.status !== "ready") return
     const langProgress = progressRef.current[lang]
     if (route.doc || route.mark) {
       const key = singleKey(lang, route)
@@ -205,7 +209,8 @@ function Shell({ route }: { route: Route }) {
         navigate({ name: "practice", mark }, { replace: true })
         return
       }
-      const item = linked ?? (mark ? pickForMark(bank.items, mark, langProgress) : null)
+      const avoid = single?.item ? [single.item.problem.id] : []
+      const item = linked ?? (mark ? pickForMark(bank.items, mark, langProgress, avoid) : null)
       sequence.current += 1
       setSingle({ key, seq: sequence.current, item })
       return
