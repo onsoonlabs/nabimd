@@ -763,7 +763,7 @@ describe("practice session transitions", () => {
     expect(screen.getByText(/도감에 추가됨/)).toBeInTheDocument()
   })
 
-  it.each([runKey, learningKey])("renews single credit when only %s survives clearing", async (kept) => {
+  it.each([runKey, learningKey])("ties single credit to learning when only %s survives clearing", async (kept) => {
     const user = userEvent.setup()
     await renderReady("/practice")
     await waitFor(editorView)
@@ -791,8 +791,8 @@ describe("practice session transitions", () => {
     replaceDraft("")
     await passCurrent(user)
     const after = JSON.parse(localStorage.getItem(learningKey)!)
-    expect(after.ko.marks["unordered-list"].passes).toBe(kept === learningKey ? 2 : 1)
-    expect(!!screen.queryByText(/도감에 추가됨/)).toBe(kept === runKey)
+    expect(after.ko.marks["unordered-list"]).toMatchObject({ tries: 1, passes: 1 })
+    expect(screen.getByText(/도감에 추가됨/)).toBeInTheDocument()
   })
 })
 
@@ -800,11 +800,17 @@ describe("resuming today's five", () => {
   const key = "nabimd.run.v1"
   const warning = "다섯 장의 진행을 저장하지 못했다. 새로고침하면 이전 상태가 열릴 수 있다."
 
-  async function finishFive(user: ReturnType<typeof userEvent.setup>) {
-    for (let i = 0; i < 5; i++) {
+  async function passFive(user: ReturnType<typeof userEvent.setup>) {
+    for (let i = 0; i < 4; i++) {
       await passCurrent(user)
       await user.click(screen.getByTestId("next"))
     }
+    await passCurrent(user)
+  }
+
+  async function finishFive(user: ReturnType<typeof userEvent.setup>) {
+    await passFive(user)
+    await user.click(screen.getByTestId("next"))
   }
 
   async function missAndReturn(user: ReturnType<typeof userEvent.setup>) {
@@ -817,23 +823,32 @@ describe("resuming today's five", () => {
     await waitFor(editorView)
   }
 
-  it("starts an unpassed first sheet when completion could not delete the fifth", async () => {
+  it.each(["getItem", "removeItem"] as const)("starts fresh when %s fails on completion", async (method) => {
     const user = userEvent.setup()
     await renderReady("/practice")
-    const remove = localStorage.removeItem.bind(localStorage)
-    const spy = vi.spyOn(localStorage, "removeItem").mockImplementation((k) => {
-      if (k === key) throw new Error("blocked")
-      remove(k)
+    await passFive(user)
+    const original = localStorage[method].bind(localStorage)
+    let blocked = false
+    const spy = vi.spyOn(localStorage, method).mockImplementation((k) => {
+      if (k === key && !blocked) {
+        blocked = true
+        throw new Error("blocked")
+      }
+      return original(k)
     })
     try {
-      await finishFive(user)
+      await user.click(screen.getByTestId("next"))
     } finally {
       spy.mockRestore()
     }
+    expect(blocked).toBe(true)
     expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ index: 4, passed: Array(5).fill(true) })
     expect.soft(screen.queryByRole("alert")).toHaveTextContent(warning)
     await user.click(screen.getByTestId("again"))
-    expect(await screen.findByTestId("run-progress")).toHaveTextContent("1/5")
+    expect.soft(await screen.findByTestId("run-progress")).toHaveTextContent("1/5")
+    const finishAgain = screen.queryByTestId("next")
+    if (finishAgain) await user.click(finishAgain)
+    expect(vi.mocked(reportUsage).mock.calls).toEqual([["run_start"], ["run_complete"], ["run_start"]])
     await waitFor(editorView)
     expect(screen.queryByTestId("next")).not.toBeInTheDocument()
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
@@ -1092,6 +1107,48 @@ describe("several tabs and a withdrawn consent", () => {
       collection: { docs: [`ko:${listCard.id}`] },
     })
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ["removeItem", "before"], ["removeItem", "after"],
+    ["clear", "before"], ["clear", "after"],
+  ])("retries a failed pass only if earned after the reset (%s, pass %s)", async (method, timing) => {
+    const user = userEvent.setup()
+    const oldValue = JSON.stringify({ v: 1, blankPage: false })
+    localStorage.setItem(key, oldValue)
+    await renderReady(`/practice?doc=${listCard.id}`)
+    await waitFor(editorView)
+    const reset = () => method === "clear" ? localStorage.clear() : localStorage.removeItem(key)
+    if (timing === "after") reset()
+    const write = vi.spyOn(localStorage, "setItem").mockImplementationOnce(() => {
+      throw new Error("full")
+    })
+    try {
+      await passCurrent(user)
+    } finally {
+      write.mockRestore()
+    }
+    expect(screen.getByRole("alert")).toHaveTextContent("저장할 수 없어")
+    if (timing === "before") reset()
+    localStorage.setItem(key, otherTab)
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", method === "clear" ? {} : { key, oldValue }))
+    })
+    expect.soft(!!screen.queryByRole("alert")).toBe(timing === "after")
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key, newValue: otherTab }))
+    })
+    await user.click(screen.getByTestId("blank-page-toggle"))
+    const saved = JSON.parse(localStorage.getItem(key)!)
+    expect(saved.en).toEqual(JSON.parse(otherTab).en)
+    expect.soft(saved.ko.marks).toEqual(timing === "before" ? {} : {
+      "unordered-list": { tries: 1, passes: 1, lastAt: expect.any(Number) },
+    })
+    expect.soft(saved.collection.docs).toEqual(timing === "before" ? ["en:other"] : ["en:other", `ko:${listCard.id}`])
+    expect.soft(saved.collection.days).toHaveLength(timing === "before" ? 1 : 2)
+    replaceDraft("")
+    await passCurrent(user)
+    expect(JSON.parse(localStorage.getItem(key)!).ko.marks["unordered-list"]).toMatchObject({ tries: 1, passes: 1 })
   })
 
   it("keeps only the new pass before and after a delayed deletion event", async () => {

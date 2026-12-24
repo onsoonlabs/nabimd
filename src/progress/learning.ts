@@ -67,7 +67,7 @@ export function recordCheck(
     marks[mark] = {
       tries: record.tries + 1,
       passes: record.passes + (check.passed ? 1 : 0),
-      lastAt: check.at,
+      lastAt: Math.max(record.lastAt, check.at),
     }
   }
   const recentIds = [

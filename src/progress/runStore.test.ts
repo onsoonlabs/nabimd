@@ -138,14 +138,36 @@ describe("one run store per tab", () => {
     expect(storage.getItem(key)).toBeNull()
   })
 
-  it("ignores the snapshot left on failed completion only in this tab and replaces it", () => {
+  it.each(["getItem", "removeItem"] as const)("ignores the completed snapshot only in this tab when %s fails", (method) => {
     const { first, second, storage } = twoTabs()
     first.save(run(4, true))
-    vi.spyOn(storage, "removeItem").mockImplementationOnce(() => { throw new Error("blocked") })
-    first.save(run(5))
+    vi.spyOn(storage, method).mockImplementationOnce(() => { throw new Error("blocked") })
+    expect(first.save(run(5))).toBe("failed")
     expect(second.open("ko", bank)?.index).toBe(4)
     expect(first.open("ko", bank)).toBeNull()
     expect(first.save(run(0))).toBe("saved")
+    expect(first.open("ko", bank)?.index).toBe(0)
+  })
+
+  it("leaves an unread replacement intact and resumes it after completion", () => {
+    const { first, second, storage } = twoTabs()
+    first.save(run(4, true))
+    const replacement = [...items].reverse()
+    second.open("ko", bank, true)
+    second.save({ ...run(1), items: replacement })
+    const other = storage.getItem(key)
+    vi.spyOn(storage, "getItem").mockImplementationOnce(() => { throw new Error("blocked") })
+    expect(first.save(run(5))).toBe("failed")
+    expect(storage.getItem(key)).toBe(other)
+    expect(first.open("ko", bank)).toMatchObject({ index: 1, items: replacement })
+  })
+
+  it.each([
+    { day: "2000-01-01" }, { lang: "en" as const }, { items: [...items].reverse() },
+  ])("keeps an adopted snapshot unrelated to the unread completion: %o", (change) => {
+    const { first, storage } = twoTabs()
+    vi.spyOn(storage, "getItem").mockImplementationOnce(() => { throw new Error("blocked") })
+    expect(first.save({ ...run(5), ...change })).toBe("failed")
     expect(first.open("ko", bank)?.index).toBe(0)
   })
 

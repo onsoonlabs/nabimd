@@ -67,10 +67,15 @@ export function createRunStore(storage: Store) {
     return true
   }
 
+  function matchingRun(run: Run, raw: string | null) {
+    const saved = parse(raw, run.day, run.lang)
+    return saved?.ids.every((id, i) => id === run.items[i]?.problem.id) ? saved : null
+  }
+
   function isCurrent(run: Run, raw: string | null) {
     if (raw === base) return true
-    const saved = parse(raw, run.day, run.lang)
-    if (!saved || !saved.ids.every((id, i) => id === run.items[i]?.problem.id)) {
+    const saved = matchingRun(run, raw)
+    if (!saved) {
       base = undefined
       return false
     }
@@ -109,6 +114,10 @@ export function createRunStore(storage: Store) {
       completedRaw = null
       return "saved"
     } catch {
+      // A failed read gives no authority to delete. Exclude only our own completed set.
+      if (run.index >= RUN_SIZE && run.items.length === RUN_SIZE && matchingRun(run, base)) {
+        completedRaw = base
+      }
       return "failed"
     }
   }

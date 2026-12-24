@@ -50,15 +50,12 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang) {
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== LEARNING_STORAGE_KEY && event.key !== null) return
-      const next = learningStore.sync()
-      if (event.key === null || event.newValue === null) {
-        resetRun()
-        // A delayed deletion can predate the pass on the current single sheet.
-        if (next) credited.current = ""
-      }
+      const next = learningStore.sync(event)
+      if (event.key === null || event.newValue === null) resetRun()
       if (!next) return
+      if (next.cleared) credited.current = ""
       setReward(undefined)
-      setLearning(next)
+      setLearning(next.progress)
     }
     window.addEventListener("storage", onStorage)
     return () => window.removeEventListener("storage", onStorage)
@@ -74,8 +71,8 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang) {
     const learningCleared = learningStore.clear()
     const runCleared = runStore.clear()
     if (runCleared) resetRun()
-    if (learningCleared || runCleared) credited.current = ""
     if (learningCleared) {
+      credited.current = ""
       setReward(undefined)
       setLearning(learningStore.current)
     }

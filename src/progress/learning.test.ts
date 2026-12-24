@@ -137,13 +137,13 @@ describe("one learning store per tab", () => {
     expect(first.update(pass("b")).saved).toBe(false)
     expect(first.update(pass("c")).after.ko.recentIds).toEqual(["c", "b", "a"])
     second.update(pass("d"))
-    expect(first.sync()?.ko.recentIds).toEqual(["c", "b", "d", "a"])
+    expect(first.sync()?.progress.ko.recentIds).toEqual(["c", "b", "d", "a"])
     expect(saved().ko.recentIds).toEqual(["d", "a"])
     second.update(pass("e"))
     expect(first.update(pass("f")).saved).toBe(true)
     expect(saved().ko.recentIds).toEqual(["f", "c", "b", "e", "d", "a"])
     second.update(pass("g"))
-    expect(first.sync()?.ko.marks.heading?.passes).toBe(7)
+    expect(first.sync()?.progress.ko.marks.heading?.passes).toBe(7)
   })
 
   it("starts from empty when the other tab cleared progress before a check", () => {
@@ -154,15 +154,78 @@ describe("one learning store per tab", () => {
     expect(saved()).toEqual(pass("new")(emptyProgress()))
   })
 
+  it.each([true, false])("counts a retried check without moving lastAt back (passed: %s)", (passed) => {
+    const { storage, first, second, saved } = twoTabs()
+    vi.spyOn(storage, "setItem").mockImplementationOnce(blocked)
+    first.update((progress) => recordCheck(progress, "ko", {
+      problemId: "older", marks: ["heading", "bold"], passed, at: 1000,
+    }))
+    second.update((progress) => recordCheck(progress, "ko", {
+      problemId: "newer", marks: ["heading"], passed: true, at: 2000,
+    }))
+    first.update((progress) => ({ ...progress, blankPage: true }))
+    expect(saved().ko.marks).toEqual({
+      heading: { tries: 2, passes: passed ? 2 : 1, lastAt: 2000 },
+      bold: { tries: 1, passes: passed ? 1 : 0, lastAt: 1000 },
+    })
+    expect(saved().ko.recentIds).toEqual(["older", "newer"])
+    expect(saved().collection.docs).toEqual(passed ? ["ko:newer", "ko:older"] : ["ko:newer"])
+  })
+
   it("discards pending checks too when the other tab clears progress", () => {
     const { storage, first, second, saved } = twoTabs()
     first.update(pass("old"))
     vi.spyOn(storage, "setItem").mockImplementationOnce(blocked)
     first.update(pass("pending"))
     second.clear()
-    expect(first.sync()).toEqual(emptyProgress())
+    expect(first.sync()).toEqual({ progress: emptyProgress(), cleared: true })
     first.update(pass("new"))
     expect(saved()).toEqual(pass("new")(emptyProgress()))
+  })
+
+  it("discards a failed first check on clear even without a stored learning key", () => {
+    const { storage, first, saved } = twoTabs()
+    storage.setItem("onsoon-lang", "ko")
+    vi.spyOn(storage, "setItem").mockImplementationOnce(blocked)
+    first.update(pass("pending"))
+    storage.clear()
+    first.sync(new StorageEvent("storage"))
+    first.update(pass("new"))
+    expect(saved()).toEqual(pass("new")(emptyProgress()))
+  })
+
+  it.each([key, null])("handles a late deletion after syncing a newer save (%s)", (eventKey) => {
+    const { storage, first, second, saved } = twoTabs()
+    first.update(pass("old"))
+    const original = storage.getItem(key)
+    vi.spyOn(storage, "setItem").mockImplementationOnce(blocked)
+    first.update(pass("pending"))
+    second.update(pass("intermediate"))
+    const intermediate = storage.getItem(key)
+    if (eventKey === null) storage.clear()
+    else second.clear()
+    second.update(pass("new", "en"))
+    const latest = storage.getItem(key)
+    first.sync(new StorageEvent("storage", { key, oldValue: original, newValue: intermediate }))
+    first.sync(new StorageEvent("storage", eventKey === null ? {} : { key, oldValue: intermediate }))
+    first.sync(new StorageEvent("storage", { key, newValue: latest }))
+    first.update((progress) => ({ ...progress, blankPage: true }))
+    expect(saved()).toEqual({ ...pass("new", "en")(emptyProgress()), blankPage: true })
+  })
+
+  it.each([key, null])("retains a new failed check after observing the reset and a newer save (%s)", (eventKey) => {
+    const { storage, first, second, saved } = twoTabs()
+    first.update(pass("old"))
+    const oldValue = eventKey === null ? null : storage.getItem(key)
+    if (eventKey === null) storage.clear()
+    else second.clear()
+    first.update(pass("new"))
+    vi.spyOn(storage, "setItem").mockImplementationOnce(blocked)
+    first.update(pass("pending"))
+    second.update(pass("other", "en"))
+    first.sync(new StorageEvent("storage", { key: eventKey, oldValue }))
+    first.update((progress) => ({ ...progress, blankPage: true }))
+    expect(saved().collection.docs).toEqual(["ko:new", "en:other", "ko:pending"])
   })
 
   it("ignores a late event after saving over another tab's progress", () => {

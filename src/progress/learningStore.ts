@@ -132,18 +132,42 @@ export function createLearningStore(storage: KeyValueStorage) {
   let base = read() ?? null
   let current = parseLearning(base)
   const pending: LearningChange[] = []
+  // Reads can jump ahead of queued events. Follow the snapshots in event
+  // order too, so a deletion still matches the work it invalidated.
+  let eventBase = base
+  let observedDeletion: string | null = null
 
-  function adopt(raw: string | null) {
+  function adopt(raw: string | null, cleared = raw === null) {
+    if (cleared) {
+      pending.length = 0
+      eventBase = raw
+    }
     base = raw
-    if (raw === null) pending.length = 0
     current = pending.reduce((value, change) => change(value), parseLearning(raw))
     return current
   }
 
-  function sync() {
+  function sync(event?: StorageEvent) {
     const raw = read()
-    if (raw === undefined || raw === base) return null
-    return adopt(raw)
+    let cleared = raw === null && base !== null
+    if (event?.key === null || event?.newValue === null) {
+      // clear() gives no oldValue. An empty store already observed by this
+      // tab separates new checks from the still queued deletion.
+      const delayed = observedDeletion !== null &&
+        (event.key === null || event.oldValue === observedDeletion)
+      if (!delayed) {
+        cleared ||= event.key === null
+          ? eventBase === null || eventBase !== raw
+          : event.oldValue === eventBase
+      }
+      observedDeletion = null
+    } else if (cleared) {
+      observedDeletion = base
+    } else if (event && event.oldValue === eventBase) {
+      eventBase = event.newValue
+    }
+    if (!cleared && (raw === undefined || raw === base)) return null
+    return { progress: adopt(raw ?? null, cleared), cleared }
   }
 
   function isTemporary() {
@@ -152,9 +176,13 @@ export function createLearningStore(storage: KeyValueStorage) {
 
   function update(change: LearningChange) {
     const raw = read()
-    if (raw !== undefined && raw !== base) adopt(raw)
+    if (raw !== undefined && raw !== base) {
+      if (raw === null) observedDeletion = base
+      adopt(raw)
+    }
     const before = current
     current = change(before)
+    if (!pending.length) eventBase = base
     pending.push(change)
     // Never overwrite a snapshot we couldn't read.
     if (raw !== undefined) {
@@ -162,6 +190,7 @@ export function createLearningStore(storage: KeyValueStorage) {
         const next = JSON.stringify(current)
         storage.setItem(LEARNING_STORAGE_KEY, next)
         base = next
+        eventBase = next
         pending.length = 0
       } catch {
         // Keep the change in memory until the next update.
