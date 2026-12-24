@@ -271,9 +271,11 @@ export function provenanceErrors({
   return errors
 }
 
-function toBatchFixture(fixture: ProblemFixture) {
+type FixtureLabel = "Seed fixture" | "Fixture"
+
+function toBatchFixture(fixture: ProblemFixture, label: FixtureLabel) {
   if (!fixture.id || !fixture.role) {
-    throw new Error(`Fixture for ${fixture.problemId} lacks schema-v2 identity metadata`)
+    throw new Error(`${label} for ${fixture.problemId} lacks schema-v2 identity metadata`)
   }
   return {
     id: fixture.id,
@@ -294,9 +296,43 @@ function toBatchFixture(fixture: ProblemFixture) {
   }
 }
 
-function toBatchCandidate(problem: NormalizedProblem) {
+export function buildFixtureArtifact(
+  batchId: string,
+  fixtures: readonly ProblemFixture[],
+  label: FixtureLabel,
+) {
+  return {
+    schemaVersion: 2,
+    batchId,
+    fixtures: fixtures
+      .map((fixture) => toBatchFixture(fixture, label))
+      .sort((left, right) => left.id.localeCompare(right.id)),
+  }
+}
+
+export function toBatchCandidate(problem: NormalizedProblem) {
   const { sourceBatchId: _sourceBatchId, ...candidate } = structuredClone(problem)
   return candidate
+}
+
+export function verifyWithRealEngine(
+  normalized: ReturnType<typeof normalizeBatch>,
+  fixtureArtifact: ReturnType<typeof buildFixtureArtifact>,
+  engineContractDigest: string,
+) {
+  return verifyBatchFixtures({
+    normalized,
+    fixtureArtifact,
+    engineContractDigest,
+    materialize: (candidate: JsonRecord) => {
+      const { candidateDigest: _candidateDigest, sourceBatch, ...input } = candidate
+      return normalizeProblem({
+        ...input,
+        sourceBatchId: sourceBatch,
+      } as ProblemInput)
+    },
+    evaluate: evaluateProblem,
+  })
 }
 
 function batchDirectory(config: AuthoredBatchConfig) {
@@ -447,30 +483,16 @@ export async function buildAuthoredBatchArtifacts({
     candidates: problems.map(toBatchCandidate),
   }
   const normalized = normalizeBatch(raw, prompt)
-  const fixtureArtifact = {
-    schemaVersion: 2,
-    batchId: config.batchId,
-    fixtures: fixtures.map(toBatchFixture).sort((left, right) =>
-      left.id.localeCompare(right.id),
-    ),
-  }
+  const fixtureArtifact = buildFixtureArtifact(config.batchId, fixtures, "Fixture")
   const regressionEngineContract = await buildEngineContract({
     repositoryRoot,
     policyFile: config.policyFile,
   })
-  const regressionVerification = await verifyBatchFixtures({
+  const regressionVerification = await verifyWithRealEngine(
     normalized,
     fixtureArtifact,
-    engineContractDigest: regressionEngineContract.engineContractDigest,
-    materialize: (candidate: JsonRecord) => {
-      const { candidateDigest: _candidateDigest, sourceBatch, ...input } = candidate
-      return normalizeProblem({
-        ...input,
-        sourceBatchId: sourceBatch,
-      } as ProblemInput)
-    },
-    evaluate: evaluateProblem,
-  })
+    regressionEngineContract.engineContractDigest,
+  )
   const sealedEvidence = await sealedEngineEvidence({ repositoryRoot, config })
   const engineContract = sealedEvidence?.engineContract ?? regressionEngineContract
   const verification = sealedEvidence?.verification ?? regressionVerification
@@ -599,12 +621,24 @@ export async function readCommittedAuthoredBatch({
   }
 }
 
-function mechanicalDriftErrors({
+type BatchArtifacts = Pick<
+  Awaited<ReturnType<typeof buildAuthoredBatchArtifacts>>,
+  | "raw"
+  | "normalized"
+  | "fixtureArtifact"
+  | "engineContract"
+  | "verification"
+  | "manifest"
+  | "preparedSummary"
+>
+type CommittedBatch = Awaited<ReturnType<typeof readCommittedAuthoredBatch>>
+
+export function mechanicalDriftErrors({
   computed,
   committed,
 }: {
-  computed: Awaited<ReturnType<typeof buildAuthoredBatchArtifacts>>
-  committed: Awaited<ReturnType<typeof readCommittedAuthoredBatch>>
+  computed: BatchArtifacts
+  committed: CommittedBatch
 }) {
   const errors: string[] = []
   for (const [label, expected, actual] of [
@@ -623,6 +657,89 @@ function mechanicalDriftErrors({
   return errors
 }
 
+export function reviewIdentityAndScopeErrors(
+  computed: BatchArtifacts,
+  review: JsonRecord,
+  { reviewerIds, reviewRunIds }: { reviewerIds: Set<string>; reviewRunIds: Set<string> },
+) {
+  const errors: string[] = []
+  const reviewerId = review.reviewerId
+  const reviewRunId = review.reviewRunId
+  if (review.schemaVersion !== 2) {
+    errors.push(`Invalid review schema: ${String(reviewerId ?? "<unknown>")}`)
+  }
+  if (review.declaredIndependent !== true) {
+    errors.push(`Review must declare independence: ${String(reviewerId ?? "<unknown>")}`)
+  }
+  if (typeof reviewerId !== "string" || !reviewerId.trim()) {
+    errors.push("Review reviewerId must be a non-empty string")
+  } else if (reviewerIds.has(reviewerId)) {
+    errors.push(`Duplicate reviewer identity: ${reviewerId}`)
+  } else {
+    reviewerIds.add(reviewerId)
+  }
+  if (typeof reviewRunId !== "string" || !reviewRunId.trim()) {
+    errors.push("Review reviewRunId must be a non-empty string")
+  } else if (reviewRunIds.has(reviewRunId)) {
+    errors.push(`Duplicate review run: ${reviewRunId}`)
+  } else {
+    reviewRunIds.add(reviewRunId)
+  }
+  if (
+    review.batchId !== computed.normalized.batchId ||
+    review.manifestDigest !== computed.manifest.manifestDigest
+  ) {
+    errors.push(`Stale review scope: ${String(reviewerId ?? "<unknown>")}`)
+  }
+  if (
+    typeof review.reviewDigest !== "string" ||
+    review.reviewDigest !== sha256(withoutDigest(review, "reviewDigest"))
+  ) {
+    errors.push(`Stale review digest: ${String(reviewerId ?? "<unknown>")}`)
+  }
+  return errors
+}
+
+export function reviewVerdictErrors(
+  computed: BatchArtifacts,
+  reviewerId: unknown,
+  verdicts: JsonRecord[],
+) {
+  const errors: string[] = []
+  for (const candidate of computed.normalized.candidates) {
+    const evidence = computed.verification.candidates.find(
+      (item: { candidateId: string; revision: number }) =>
+        item.candidateId === candidate.id && item.revision === candidate.revision,
+    )
+    const matching = verdicts.filter(
+      (verdict) =>
+        verdict.candidateId === candidate.id &&
+        verdict.revision === candidate.revision,
+    )
+    if (matching.length !== 1) {
+      errors.push(
+        `Review ${String(reviewerId ?? "<unknown>")} requires one verdict for ${candidate.id}`,
+      )
+      continue
+    }
+    const verdict = matching[0]!
+    if (
+      verdict.candidateDigest !== candidate.candidateDigest ||
+      verdict.fixtureResultsDigest !== evidence?.fixtureResultsDigest
+    ) {
+      errors.push(
+        `Stale review evidence: ${candidate.id}/${String(reviewerId ?? "<unknown>")}`,
+      )
+    }
+    if (!["pass", "fail"].includes(String(verdict.verdict))) {
+      errors.push(
+        `Invalid review verdict: ${candidate.id}/${String(reviewerId ?? "<unknown>")}`,
+      )
+    }
+  }
+  return errors
+}
+
 function validateCommittedReviews({
   computed,
   reviews,
@@ -633,8 +750,7 @@ function validateCommittedReviews({
   batchPath: string
 }) {
   const errors: string[] = []
-  const reviewerIds = new Set<string>()
-  const reviewRunIds = new Set<string>()
+  const seen = { reviewerIds: new Set<string>(), reviewRunIds: new Set<string>() }
   const candidateKeys = new Set(
     computed.normalized.candidates.map(
       (candidate: { id: string; revision: number }) =>
@@ -643,39 +759,7 @@ function validateCommittedReviews({
   )
   for (const review of reviews) {
     const reviewerId = review.reviewerId
-    const reviewRunId = review.reviewRunId
-    if (review.schemaVersion !== 2) {
-      errors.push(`Invalid review schema: ${String(reviewerId ?? "<unknown>")}`)
-    }
-    if (review.declaredIndependent !== true) {
-      errors.push(`Review must declare independence: ${String(reviewerId ?? "<unknown>")}`)
-    }
-    if (typeof reviewerId !== "string" || !reviewerId.trim()) {
-      errors.push("Review reviewerId must be a non-empty string")
-    } else if (reviewerIds.has(reviewerId)) {
-      errors.push(`Duplicate reviewer identity: ${reviewerId}`)
-    } else {
-      reviewerIds.add(reviewerId)
-    }
-    if (typeof reviewRunId !== "string" || !reviewRunId.trim()) {
-      errors.push("Review reviewRunId must be a non-empty string")
-    } else if (reviewRunIds.has(reviewRunId)) {
-      errors.push(`Duplicate review run: ${reviewRunId}`)
-    } else {
-      reviewRunIds.add(reviewRunId)
-    }
-    if (
-      review.batchId !== computed.normalized.batchId ||
-      review.manifestDigest !== computed.manifest.manifestDigest
-    ) {
-      errors.push(`Stale review scope: ${String(reviewerId ?? "<unknown>")}`)
-    }
-    if (
-      typeof review.reviewDigest !== "string" ||
-      review.reviewDigest !== sha256(withoutDigest(review, "reviewDigest"))
-    ) {
-      errors.push(`Stale review digest: ${String(reviewerId ?? "<unknown>")}`)
-    }
+    errors.push(...reviewIdentityAndScopeErrors(computed, review, seen))
     if (requiresProvenance(computed.normalized.sequence)) {
       errors.push(
         ...provenanceErrors({
@@ -696,44 +780,12 @@ function validateCommittedReviews({
         errors.push(`Unknown review verdict: ${key}/${String(reviewerId ?? "<unknown>")}`)
       }
     }
-    for (const candidate of computed.normalized.candidates) {
-      const evidence = computed.verification.candidates.find(
-        (item: { candidateId: string; revision: number }) =>
-          item.candidateId === candidate.id && item.revision === candidate.revision,
-      )
-      const matching = verdicts.filter(
-        (verdict) =>
-          verdict.candidateId === candidate.id &&
-          verdict.revision === candidate.revision,
-      )
-      if (matching.length !== 1) {
-        errors.push(
-          `Review ${String(reviewerId ?? "<unknown>")} requires one verdict for ${candidate.id}`,
-        )
-        continue
-      }
-      const verdict = matching[0]!
-      if (
-        verdict.candidateDigest !== candidate.candidateDigest ||
-        verdict.fixtureResultsDigest !== evidence?.fixtureResultsDigest
-      ) {
-        errors.push(
-          `Stale review evidence: ${candidate.id}/${String(reviewerId ?? "<unknown>")}`,
-        )
-      }
-      if (!["pass", "fail"].includes(String(verdict.verdict))) {
-        errors.push(
-          `Invalid review verdict: ${candidate.id}/${String(reviewerId ?? "<unknown>")}`,
-        )
-      }
-    }
+    errors.push(...reviewVerdictErrors(computed, reviewerId, verdicts))
   }
   return errors
 }
 
-function evidenceBatch(
-  committed: Awaited<ReturnType<typeof readCommittedAuthoredBatch>>,
-) {
+export function evidenceBatch(committed: CommittedBatch) {
   return {
     normalized: committed.normalized,
     fixtureArtifact: committed.fixtureArtifact,
@@ -741,6 +793,46 @@ function evidenceBatch(
     manifest: committed.manifest,
     reviews: committed.reviews,
     editorial: committed.editorial,
+  }
+}
+
+export function buildPublicationArtifacts(
+  computed: BatchArtifacts,
+  committed: CommittedBatch,
+  evaluated: ReturnType<typeof evaluateBatchEvidence>,
+  compiled: ReturnType<typeof compileAcceptedBank>,
+) {
+  const runtimeProjections = createRuntimeProjections(compiled)
+  const tracker = buildTracker(compiled)
+  const summaryBase = {
+    schemaVersion: 2,
+    batchId: computed.normalized.batchId,
+    status: "published",
+    batchDigest: evaluated.batchDigest,
+    bankDigest: compiled.bankDigest,
+    projectionDigest: runtimeProjections.projectionDigest,
+    trackerDigest: tracker.trackerDigest,
+    generated: evaluated.summary.generated,
+    accepted: evaluated.summary.accepted,
+    rejected: evaluated.summary.rejected,
+    blocked: evaluated.summary.blocked,
+    counts: {
+      byLevel: tracker.counts.byLevel,
+      byFamily: tracker.counts.byFamily,
+      byLevelAndFamily: tracker.counts.byLevelAndFamily,
+      byFlavor: tracker.counts.byFlavor,
+    },
+    manifestDigest: computed.manifest.manifestDigest,
+    reviewDigests: committed.reviews
+      .map((review) => review.reviewDigest)
+      .sort(),
+    editorialDigest: committed.editorial?.editorialDigest ?? null,
+  }
+  const summary = { ...summaryBase, summaryDigest: sha256(summaryBase) }
+  return {
+    runtimeProjections,
+    tracker,
+    summary,
   }
 }
 
@@ -814,38 +906,9 @@ export function buildAuthoredBatchPublication({
   errors.push(...evaluated.errors)
   const compiled = compileAcceptedBank([...computed.previousBatches, currentBatch])
   errors.push(...compiled.errors)
-  const runtimeProjections = createRuntimeProjections(compiled)
-  const tracker = buildTracker(compiled)
-  const summaryBase = {
-    schemaVersion: 2,
-    batchId: computed.normalized.batchId,
-    status: "published",
-    batchDigest: evaluated.batchDigest,
-    bankDigest: compiled.bankDigest,
-    projectionDigest: runtimeProjections.projectionDigest,
-    trackerDigest: tracker.trackerDigest,
-    generated: evaluated.summary.generated,
-    accepted: evaluated.summary.accepted,
-    rejected: evaluated.summary.rejected,
-    blocked: evaluated.summary.blocked,
-    counts: {
-      byLevel: tracker.counts.byLevel,
-      byFamily: tracker.counts.byFamily,
-      byLevelAndFamily: tracker.counts.byLevelAndFamily,
-      byFlavor: tracker.counts.byFlavor,
-    },
-    manifestDigest: computed.manifest.manifestDigest,
-    reviewDigests: committed.reviews
-      .map((review) => review.reviewDigest)
-      .sort(),
-    editorialDigest: committed.editorial?.editorialDigest ?? null,
-  }
-  const summary = { ...summaryBase, summaryDigest: sha256(summaryBase) }
   return {
     errors: [...new Set(errors)],
-    runtimeProjections,
-    tracker,
-    summary,
+    ...buildPublicationArtifacts(computed, committed, evaluated, compiled),
   }
 }
 

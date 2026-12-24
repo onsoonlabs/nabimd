@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest"
 import { level12SeedFixtures } from "../../src/content/level12SeedFixtures"
 import { level35SeedFixtures } from "../../src/content/level35SeedFixtures"
 import {
+  expectDriftErrorsInOrder,
+  expectReviewErrorsInOrder,
+} from "./batchArtifactAssertions"
+import { sealEditorial, sealReview } from "./batchPipeline.mjs"
+import {
   buildSeedBatchPublication,
   buildSeedBatchArtifacts,
   checkSeedBatchState,
@@ -108,7 +113,44 @@ describe("schema-v2 foundation seed batch", () => {
       }),
     ).toMatchObject({
       status: "invalid-review-evidence",
-      errors: [expect.stringContaining("Stale review digest")],
+      errors: ["Stale review digest: foundation-reviewer-a"],
+    })
+  })
+
+  it("reports identity, scope, digest and candidate errors in review order", async () => {
+    const sealed = await readCommittedSeedBatch({ repositoryRoot })
+    expectReviewErrorsInOrder(sealed, (committed) =>
+      checkSeedBatchState({ computed, committed }),
+    )
+  })
+
+  it("accepts an extra verdict for an unknown candidate before editorial review", async () => {
+    const committed = structuredClone(await readCommittedSeedBatch({ repositoryRoot }))
+    const review = committed.reviews[0]
+    review.verdicts.push({ ...review.verdicts[0], candidateId: "unknown" })
+    committed.reviews[0] = sealReview(review)
+    committed.editorial = null
+    committed.summary = null
+    committed.runtimeProjections = computed.runtimeProjections
+    committed.tracker = computed.tracker
+    expect(checkSeedBatchState({ computed, committed })).toEqual({
+      status: "awaiting-editorial",
+      errors: [],
+      committedIndependentReviews: 2,
+    })
+  })
+
+  it("reports the publication differences after a sealed editorial rejection", async () => {
+    const committed = structuredClone(await readCommittedSeedBatch({ repositoryRoot }))
+    committed.editorial.decisions[0].status = "rejected"
+    committed.editorial = sealEditorial(committed.editorial, committed.reviews)
+    expect(checkSeedBatchState({ computed, committed })).toEqual({
+      status: "ready-to-publish",
+      errors: [
+        "Published batch summary is stale; foundation history must not be rewritten",
+        "Published tracker no longer contains the sealed foundation batch",
+      ],
+      committedIndependentReviews: 2,
     })
   })
 
@@ -128,8 +170,19 @@ describe("schema-v2 foundation seed batch", () => {
           ...committed,
           normalized: { ...committed.normalized, candidateCount: 19 },
         },
-      }).errors,
-    ).toContain("Committed normalized candidates has deterministic drift")
+      }),
+    ).toEqual({
+      status: "invalid-review-evidence",
+      errors: ["Committed normalized candidates has deterministic drift"],
+      committedIndependentReviews: 2,
+    })
+  })
+
+  it("reports each mechanical drift in artifact order", async () => {
+    const sealed = await readCommittedSeedBatch({ repositoryRoot })
+    expectDriftErrorsInOrder(sealed, (committed) =>
+      checkSeedBatchState({ computed, committed }),
+    )
   })
 
   it("refuses to regenerate a batch after review evidence exists", async () => {
