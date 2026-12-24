@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest"
 import type { Heading } from "mdast"
-import { headingsAtLevel, isHashHeading, parseMarkdown } from "./markdownAst"
+import { headingsAtLevel, isClosedFencedCode, isHashHeading, parseMarkdown } from "./markdownAst"
+
+describe("closing fence outside the parsed code body", () => {
+  it.each([
+    ["~~~", false],
+    ["~~~\n> ~~~", false],
+    ["~~~\n> ~~~\n~~~", true],
+    ["```\r\n    ```\r\n  ```", true],
+    ["~~~~\n> ~~~~\n~~~", false],
+    ["~~~\n~~~", true],
+    ["~~~\n\n~~~", true],
+  ] as const)("%j is closed: %s", (source, closed) => {
+    const [node] = parseMarkdown(source).children
+    if (node?.type !== "code") throw new Error("Expected a code block")
+    expect(isClosedFencedCode(source, node)).toBe(closed)
+  })
+})
 
 describe("ATX heading source recognition", () => {
   it.each([1, 2, 3, 4, 5, 6] as const)(

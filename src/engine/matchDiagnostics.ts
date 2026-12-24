@@ -1,5 +1,6 @@
 import type { RootContent } from "mdast"
 import type { GradableProblem, MatchCheck } from "../content/types"
+import { headingsAtLevel, isHashHeading } from "./markdownAst"
 import {
   createEvaluationContext,
   descendants,
@@ -309,6 +310,49 @@ function reasonFor(
   return observedRange ? "malformed" as const : "missing" as const
 }
 
+function headingMismatch(
+  problem: GradableProblem,
+  check: MatchCheck,
+  target: EvaluationContext,
+  learner: EvaluationContext,
+) {
+  if ("firstBlock" in check && check.firstBlock) {
+    return { expected: target.blocks[0], observed: learner.blocks[0] }
+  }
+  if (check.kind === "hash-heading-style" && check.requireAll) {
+    const headings = headingsAtLevel(learner.root, check.level)
+    const index = headings.findIndex((heading) => !isHashHeading(learner.source, heading))
+    return { expected: headingsAtLevel(target.root, check.level)[index], observed: headings[index] }
+  }
+  if (
+    check.kind !== "heading-depth-order" &&
+    !(check.kind === "block-count" && check.block === "heading")
+  ) return
+
+  // A missing marker can merge the section name with the following paragraph.
+  // Only align the blocks up to that heading, not the rest of the document.
+  const style = problem.matchChecks.find(
+    (item) => item.kind === "hash-heading-style" && item.requireAll,
+  )
+  if (style?.kind !== "hash-heading-style") return
+  if (check.kind === "block-count" && check.depth !== style.level) return
+  for (const [index, expected] of target.blocks.entries()) {
+    const observed = learner.blocks[index]
+    if (expected.type === "heading" && expected.depth === style.level) {
+      if (observed?.type !== "heading" || observed.depth !== style.level) {
+        return { expected, observed }
+      }
+    } else if (expected.type !== observed?.type) return
+  }
+}
+
+function headingLineRange(source: string, node: RootContent | undefined) {
+  const range = rangeFor(node)
+  if (!range) return null
+  const line = source.slice(range.start, range.end).split(/\r\n?|\n/, 1)[0]!
+  return { start: range.start, end: range.start + line.length }
+}
+
 export function diagnoseMatchFailure(
   problem: GradableProblem,
   check: MatchCheck,
@@ -316,12 +360,15 @@ export function diagnoseMatchFailure(
   declarationIndex: number,
 ): MatchDiagnostic {
   const target = createEvaluationContext(problem.target)
-  const expectedNode = targetNodeForCheck(check, target)
+  const mismatch = headingMismatch(problem, check, target, learner)
+  const expectedNode = mismatch ? mismatch.expected : targetNodeForCheck(check, target)
   const expectedRange = rangeFor(expectedNode)
   const targetBlockIndex = containingBlockIndex(target.blocks, expectedRange)
-  const observedRange = check.kind === "block-sequence"
-    ? sequenceMismatchRange(check, learner)
-    : alignedObservedRange(target, learner, targetBlockIndex)
+  const observedRange = mismatch
+    ? headingLineRange(learner.source, mismatch.observed)
+    : check.kind === "block-sequence"
+      ? sequenceMismatchRange(check, learner)
+      : alignedObservedRange(target, learner, targetBlockIndex)
 
   return {
     classification:

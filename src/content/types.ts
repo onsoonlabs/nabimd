@@ -64,6 +64,7 @@ type MatchCheckBase = {
 
 type HeadingMatchCheck = MatchCheckBase & {
   level: 1 | 2 | 3 | 4 | 5 | 6
+  firstBlock?: boolean
   /** Legacy generation metadata; never used as a learner-answer operand. */
   text?: string
 }
@@ -98,7 +99,7 @@ export type TableShape = {
 
 export type MatchCheck =
   | (HeadingMatchCheck & { kind: "heading-spacing" })
-  | (HeadingMatchCheck & { kind: "hash-heading-style" })
+  | (HeadingMatchCheck & { kind: "hash-heading-style"; requireAll?: boolean })
   | (HeadingMatchCheck & { kind: "has-heading" })
   | (MatchCheckBase & {
       kind: "block-count"

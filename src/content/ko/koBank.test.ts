@@ -21,6 +21,62 @@ describe("한국어 문제은행 v1", () => {
     }
   })
 
+  it("첫 내용이 제목이어야 하며 뒤의 H1이 첫 줄의 오류를 가리지 않는다", () => {
+    for (const problem of koProblems) {
+      const { target, id } = problem
+      expect(evaluateProblem(problem, "\n\n" + target).status, id).toBe("matched")
+      const source = target.slice(2) + "\n\n# 끝"
+      const result = evaluateProblem(problem, source)
+      expect(result, id).toMatchObject({ status: "fail", feedbackId: "use-h1-heading" })
+      if (result.status === "fail") {
+        expect(result.failures[0]?.diagnostic?.observedRange?.start, id).toBe(0)
+      }
+    }
+  })
+
+  it.each([
+    ["#제목", "space-after-hash"],
+    ["제목\n===", "use-hash-heading-style"],
+  ])("뒤에 H1이 있어도 첫 제목 %s의 전용 안내를 유지한다", (title, feedbackId) => {
+    const problem = koProblems[0]!
+    const source = "\n" + problem.target.replace(/^# .+/, title) + "\n\n# 끝"
+    const result = evaluateProblem(problem, source)
+    expect(result).toMatchObject({ status: "fail", feedbackId })
+    if (result.status === "fail") {
+      expect(result.failures[0]?.diagnostic?.observedRange?.start).toBe(1)
+    }
+  })
+
+  it("소제목 하나만 밑줄 형식으로 바꿔도 해당 구획을 가리킨다", () => {
+    for (const { problem, marks } of koCards) {
+      if (!marks.includes("heading")) continue
+      const { target, id } = problem
+      for (const match of target.matchAll(/^## (.+)$/gm)) {
+        const start = match.index
+        const source = target.slice(0, start) + match[1] + "\n---" + target.slice(start + match[0].length)
+        const result = evaluateProblem(problem, source)
+        expect(result, id).toMatchObject({ status: "fail", feedbackId: "use-hash-section-style" })
+        if (result.status === "fail") {
+          const diagnostic = result.failures[0]?.diagnostic
+          expect(diagnostic?.observedRange?.start, id).toBe(start)
+          expect(diagnostic?.expectedSource, id).toBe(match[0])
+        }
+      }
+    }
+  })
+
+  it.each(["##할 일", "할 일", "### 할 일"])("두 번째 소제목 오류 %s의 줄을 가리킨다", (line) => {
+    const problem = koProblems.find(({ id }) => id === "ko-heading-weekly-meeting")!
+    const start = problem.target.indexOf("## 할 일")
+    const result = evaluateProblem(problem, problem.target.replace("## 할 일", line))
+    expect(result).toMatchObject({ status: "fail", feedbackId: "section-headings" })
+    if (result.status === "fail") {
+      const diagnostic = result.failures[0]?.diagnostic
+      expect(diagnostic?.observedRange).toEqual({ start, end: start + line.length })
+      expect(diagnostic?.expectedRange?.start).toBe(start)
+    }
+  })
+
   it("표가 든 장마다 본문 행이 빠진 표와 머리 칸 수가 다른 표가 실패한다", () => {
     const tableCards = koCards.filter((card) => card.marks.includes("table"))
     expect(tableCards.length).toBeGreaterThanOrEqual(8)

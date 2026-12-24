@@ -50,10 +50,8 @@ export function isClosedFencedCode(source: string, code: Code): boolean {
   const lastSourceLine = lines.at(-1) ?? ""
   if (!closingFence.test(lastSourceLine)) return false
 
-  // Container markers and continuation indentation remain in the source slice,
-  // while mdast excludes a real closing fence from the code value. Guarding
-  // against the value's final line prevents an unclosed block whose literal
-  // content merely looks like a blockquote/list-prefixed fence from passing.
-  const lastValueLine = code.value.split(/\r\n?|\n/).at(-1) ?? ""
-  return !closingFence.test(lastValueLine)
+  // mdast omits both fences but preserves body lines, even inside containers.
+  // An empty value can mean either no body lines or one blank line.
+  if (code.value === "" && lines.length === 2) return true
+  return lines.length === code.value.split(/\r\n?|\n/).length + 2
 }
