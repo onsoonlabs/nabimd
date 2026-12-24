@@ -1,26 +1,33 @@
 import { useEffect, useRef, useState } from "react"
 import { navigate, type Route, useRoute } from "./app/routes"
 import { useBank } from "./app/useBank"
+import { useChunk } from "./app/useChunk"
 import { usePracticeSession } from "./app/usePracticeSession"
 import { ButterflyIcon, CollectionScreen } from "./components/CollectionScreen"
 import { GuideScreen } from "./components/GuideScreen"
-import { TestScreen } from "./components/TestScreen"
 import { ConvertScreen } from "./components/ConvertScreen"
 import { AppHeader, type Panel } from "./components/AppHeader"
 import { ConsentBanner } from "./components/ConsentBanner"
 import { DoneScreen } from "./components/DoneScreen"
 import { SettingsMenu, SoundToggle } from "./components/HeaderTools"
 import { HomeScreen } from "./components/HomeScreen"
-import { PracticeScreen } from "./components/PracticeScreen"
+import { LoadFailure } from "./components/LoadFailure"
 import { LanguageProvider, useText } from "./i18n/useText"
 import { readConsent } from "./consent/consent"
 import "./styles/tokens.css"
 import "./styles/app.css"
 import "./styles/workbook.css"
 
+const loadPractice = () => import("./components/PracticeScreen")
+const loadTest = () => import("./components/TestScreen")
+
 function Shell({ route }: { route: Route }) {
   const { lang, savedLang, t } = useText()
   const bank = useBank(lang, ["practice", "home", "test"].includes(route.name))
+  const practice = useChunk(route.name === "practice", loadPractice)
+  const test = useChunk(route.name === "test", loadTest)
+  const PracticeScreen = practice.status === "ready" && practice.value.PracticeScreen
+  const TestScreen = test.status === "ready" && test.value.TestScreen
   const [panel, setPanel] = useState<Panel | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => setPanel(null), [route])
@@ -33,6 +40,19 @@ function Shell({ route }: { route: Route }) {
   const [consent, setConsent] = useState<"initial" | HTMLButtonElement | null>(
     () => readConsent() === null ? "initial" : null,
   )
+
+  const current = route.name === "practice" ? practice : route.name === "test" ? test : null
+  const waiting = current && (
+    current.status !== "ready" ||
+    bank.status !== "ready" ||
+    (route.name === "practice" && session.practice.view.status === "loading")
+  )
+  async function retry() {
+    await Promise.all([
+      current?.status === "failed" && current.retry(),
+      bank.status === "failed" && bank.retry(),
+    ])
+  }
 
   return (
     <div className="rd">
@@ -74,7 +94,15 @@ function Shell({ route }: { route: Route }) {
         <main>
           <GuideScreen mark={route.mark} />
         </main>
-      ) : route.name === "test" ? (
+      ) : waiting ? (
+        <main className={route.name === "practice" ? "rd-main rd-practice" : "page intro"}>
+          {current.status === "failed" || bank.status === "failed" ? (
+            <LoadFailure retry={retry} />
+          ) : (
+            <p aria-live="polite" className="rd-note">{t("practice.loading")}</p>
+          )}
+        </main>
+      ) : route.name === "test" && TestScreen ? (
         <TestScreen key={lang} bank={bank} />
       ) : route.name === "convert" ? (
         <ConvertScreen />
@@ -84,7 +112,7 @@ function Shell({ route }: { route: Route }) {
           {...session.home}
           onOpenCookies={(event) => setConsent(event.currentTarget)}
         />
-      ) : route.name === "practice" ? (
+      ) : route.name === "practice" && PracticeScreen ? (
         <PracticeScreen
           key={session.sheet}
           {...session.practice}
