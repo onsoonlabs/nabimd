@@ -78,7 +78,6 @@ historical evidence, not approval of this redesign.
 - Modify: `docs/design/level-5-agent-brief-north-star.md`
 - Create: `docs/examples/level-5-agent-work-order-reference.md`
 - Modify: `docs/build-log.md`
-- Modify outside repository: `/Users/jiwon/develop/projects/markdown-trainer-plan.md`
 
 - [x] **Step 1: Mark the C6 design approved and record recall-help transfer**
 
@@ -131,7 +130,7 @@ Run:
 
 ```bash
 git diff --check
-git diff -- docs /Users/jiwon/develop/projects/markdown-trainer-plan.md
+git diff -- docs
 ```
 
 Expected: no whitespace errors; public docs contain no Overwater paths, secrets,

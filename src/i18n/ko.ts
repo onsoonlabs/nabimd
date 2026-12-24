@@ -314,6 +314,7 @@ export const ko = {
   "carve.messagePlaceholder": "해냈다!",
   "carve.submit": "새기기",
   "carve.sending": "새기는 중이다",
+  "carve.local": "개발 서버: 이 브라우저에만 남고 서버로 보내지 않는다.",
   "carve.done": "새겼다. 자동 검사를 통과하면 다른 사람에게도 보인다.",
   "carve.privacy": "이니셜과 한마디는 공개된다. 자동 검사를 통과한 것만 다른 사람에게 보이고, IP는 저장하지 않는다.",
   "carve.count": "{count} / {max}",

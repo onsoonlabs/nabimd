@@ -22,10 +22,12 @@ body:
   - type: textarea
     id: your-markdown
     attributes:
-      label: The exact Markdown you typed (for grading issues)
+      label: Minimal Markdown example (for grading issues)
       description: >
-        Paste your answer exactly as written, unedited. If Check marked a
-        correct answer wrong, this is the single most important field.
+        This issue is public. Share the shortest example that reproduces the
+        problem. Remove names, contact details and company information or
+        replace them with fictional details. Keep symbols, spaces and line
+        breaks exactly as written.
       render: text
   - type: input
     id: environment

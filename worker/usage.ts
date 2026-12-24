@@ -1,9 +1,7 @@
 /**
  * Daily totals of how far people get, kept without consent because they
  * hold no visitor id, IP, cookie or text: one row per Korean calendar day and
- * event, with a count. Cloudflare Web Analytics only counts after consent and
- * counted nobody in its first month, so these totals are the numbers Jiwon
- * actually reads (`usage_daily` in D1).
+ * event, with a count. Cloudflare Web Analytics requires consent.
  */
 export const usageEvents = ["page_view", "run_start", "run_complete"] as const
 export type UsageEvent = (typeof usageEvents)[number]

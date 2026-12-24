@@ -246,7 +246,7 @@ Expected: tracker total 320 with split `136/136/28/16/4`, every batch/repository
 git add README.md curriculum/problem-bank docs package.json scripts src vitest.gate.config.ts
 git commit -m "feat: publish heading depth problem bank batch 015"
 git push -u origin feat/problem-bank-heading-depths-015
-gh pr create --base main --head feat/problem-bank-heading-depths-015 --title "feat: publish problem bank batch 015" --body-file /private/tmp/nabimd-batch015-pr-body.md
+gh pr create --base main --head feat/problem-bank-heading-depths-015 --title "feat: publish problem bank batch 015"
 ```
 
 The PR body must include `Refs #9`, all unforeseen decisions, exact counts/digests/tests, rejected drafts, reviewer identities, and the deliberate non-overlap with #50. It must not say `Closes #9` because 320 is below the final target.

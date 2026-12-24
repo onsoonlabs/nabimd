@@ -18,6 +18,17 @@ function Done() {
 afterEach(() => window.localStorage.clear())
 
 describe("carving a line", () => {
+  it("explains local-only storage before and after carving in development", async () => {
+    const user = userEvent.setup()
+    render(<Done />)
+    const notice = "Development server: Your line stays in this browser and is never sent."
+    expect(screen.getByText(notice)).toBeInTheDocument()
+    await user.type(screen.getByRole("textbox", { name: "Initials (up to 3)" }), "JW")
+    await user.type(screen.getByRole("textbox", { name: "Your line (up to 20 characters)" }), "Done")
+    await user.click(screen.getByRole("button", { name: "Carve" }))
+    expect(await screen.findByTestId("carve-done")).toHaveTextContent(notice)
+  })
+
   it("shows my line at once, marked as mine, and keeps it in this browser", async () => {
     const user = userEvent.setup()
     render(<Done />)

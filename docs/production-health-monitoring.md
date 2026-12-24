@@ -57,8 +57,8 @@ npm run check
 NABI_BUILD_SHA="$(git rev-parse HEAD)" npm run build:cloudflare
 ```
 
-The local build proves that the Worker and its assets can be produced. It does
-not prove that the public route reaches that Worker.
+`build:cloudflare` type-checks the Worker and builds the static app for
+`/nabimd/`. It does not deploy the Worker or test the public route.
 
 ## Deploy, live verification, and rollback
 
@@ -79,11 +79,12 @@ gh workflow run production-health.yml --ref main \
 `deploy:cloudflare` builds the assets, applies pending D1 migrations to the
 `NABIMD_DB` binding, and only then deploys the Worker. The command stops before
 the Worker deployment if a migration fails, so new code cannot begin using a
-schema that was not applied. It then polls the public route and requires a
-successful response whose `X-Nabi-Build-Sha` exactly matches the deployed
-commit. A missing header catches a route that still bypasses the Worker; a
-different header catches a stale Worker deployment. Only after this live check
-succeeds should the browser check and manual workflow dispatch run.
+schema that was not applied. It then polls the public route for a successful
+response with the deployed commit in `X-Nabi-Build-Sha`. The page must name
+the same app entry script URL as `dist/index.html`. That script must return
+a successful, nonempty response with a JavaScript `Content-Type`
+and set `document.documentElement.dataset.buildSha` to the deployed commit.
+Run the browser check and manual workflow dispatch after these checks pass.
 
 Before deploying, record the current version with
 `npx wrangler deployments list --config wrangler.jsonc`. If the new Worker code
@@ -143,34 +144,25 @@ report. A missing DSN or SDK load failure disables reporting without blocking
 the app. The root-element check happens before initialization, so that failure
 is not captured by this path.
 
-[`sentryClient.ts`](../src/monitoring/sentryClient.ts) retains the SDK's global
-error and unhandled-rejection handlers. The app also reports React render
-failures from [`ErrorBoundary`](../src/components/ErrorBoundary.tsx); a
-grading failure on the practice screen reaches Sentry through that boundary or
-the global handlers. At most three explicit reports are queued while the SDK loads. The `beforeSend`
-hook allows at most five scrubbed error events per page load; delivery can still
-fail. This is not a limit on all SDK network requests.
+[`ErrorBoundary`](../src/components/ErrorBoundary.tsx) reports React render
+failures. The app queues up to three explicit reports while the SDK loads.
+The `beforeSend` hook allows up to five filtered error events per page load.
+This limit covers error events only.
 
-The client sets `sendDefaultPii: false` and `tracesSampleRate: 0`, does not add
+[`sentryClient.ts`](../src/monitoring/sentryClient.ts) sets `sendDefaultPii: false` and `tracesSampleRate: 0`, does not add
 replay or tracing integrations, and removes `Breadcrumbs`, `HttpContext`, and
 `BrowserSession`. It also drops every breadcrumb. The event filter in
 [`scrubEvent.ts`](../src/monitoring/scrubEvent.ts) rebuilds error events from
 allowed fields: event identity/time, platform/severity, release/environment,
 exception type and allowed message, mechanism, up to 40 stack frames per
-exception, and selected problem/boundary/level tags and context. No current
-caller attaches draft context, and the filter would drop it anyway: with the
-pinned `@sentry/browser` 10.75.0 and `normalizeDepth: 1`, the SDK converts the
-nested `nabi` context to a string before `beforeSend`. Problem/boundary tags
-survive.
+exception, and selected problem/boundary/level tags and context. The filter also accepts
+draft length, line count and code fence presence in the `nabi` context.
 Unrecognized messages are redacted; allowed messages are capped at 300
 characters. Request/user objects, arbitrary extra fields, frame variables and
 source excerpts are dropped.
 
-The filter is a field allowlist, not complete anonymization of retained strings.
-The SDK can add its own metadata after filtering and has discarded-event
-diagnostic reporting enabled by default. Neither those reports nor network
-metadata are covered by the five-error-event limit. `sendDefaultPii: false`
-does not establish how every receiving infrastructure layer handles requests.
+Allowed strings may still contain personal information. The client setting
+`sendDefaultPii: false` does not control how infrastructure handles requests.
 
 This document describes repository behavior, not proof that a deployed build
 has a DSN or that Sentry accepted any events. Sentry project settings, retention,

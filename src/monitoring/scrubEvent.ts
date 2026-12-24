@@ -1,8 +1,7 @@
 /**
  * The privacy boundary for error reporting.
  *
- * Nabi Markdown grades Markdown the learner wrote, and that text is persisted
- * (`ProgressV5.draftByProblemId`). None of it may reach an error report.
+ * The learner's writing must never reach an error report.
  *
  * So this does not delete the fields we currently know to be risky — it rebuilds
  * the event from an allowlist. Anything the SDK attaches today, or adds in a
@@ -122,8 +121,8 @@ function optionalBoolean(value: unknown): boolean | undefined {
 }
 
 /**
- * Keeps only where the code was. Drops `vars` (which can hold the whole
- * progress object, drafts included) and the `*_context` source excerpts.
+ * Keeps only where the code was. Drops `vars` (which can hold
+ * draft text) and the `*_context` source excerpts.
  */
 function scrubFrame(value: unknown): ScrubbedFrame | null {
   if (!isRecord(value)) return null

@@ -311,6 +311,7 @@ export const en: Readonly<Record<TextKey, string>> = {
   "carve.messagePlaceholder": "nailed it!",
   "carve.submit": "Carve",
   "carve.sending": "Carving…",
+  "carve.local": "Development server: Your line stays in this browser and is never sent.",
   "carve.done": "Carved. Others will see it once it passes an automatic check.",
   "carve.privacy": "Initials and lines are public. Others see only lines that pass an automatic check. Your IP address is not stored.",
   "carve.count": "{count} / {max}",
