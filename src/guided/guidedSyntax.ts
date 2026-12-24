@@ -1554,27 +1554,29 @@ export function buildGuidedDraft(
   completedValues: Readonly<Record<string, string>> = {},
 ): string {
   if (checkpoints.length === 0) return ""
+  // Checkpoint offsets were measured on the LF source, so slice that one.
+  const source = target.replace(/\r\n?/g, "\n")
   // Everything before the first card is Goal text the exercise never asks
   // for, so it belongs on the page from the start. It used to appear only
   // after the first card was answered, which was survivable while the first
   // card sat at the top of the document — and stopped being survivable when
   // the opening title became given rather than asked for (#198), because a
   // given title nobody can see is a deleted one.
-  if (completedCount <= 0) return target.slice(0, checkpoints[0]!.targetFrom)
+  if (completedCount <= 0) return source.slice(0, checkpoints[0]!.targetFrom)
   const boundedCount = Math.min(completedCount, checkpoints.length)
   const nextCheckpoint = checkpoints[boundedCount]
-  const draftEnd = nextCheckpoint?.targetFrom ?? target.length
+  const draftEnd = nextCheckpoint?.targetFrom ?? source.length
   const parts: string[] = []
   let cursor = 0
   const completedCheckpoints = checkpoints.slice(0, boundedCount)
   const listStyles = coherentListStyles(
-    target,
+    source,
     completedCheckpoints,
     completedValues,
   )
 
   for (const checkpoint of completedCheckpoints) {
-    parts.push(target.slice(cursor, checkpoint.targetFrom))
+    parts.push(source.slice(cursor, checkpoint.targetFrom))
     const submittedValue = completedValues[checkpoint.id]
     const acceptedValue =
       submittedValue !== undefined &&
@@ -1587,13 +1589,13 @@ export function buildGuidedDraft(
         normalizeListStyle(
           checkpoint,
           acceptedValue,
-          listStyles.get(listStyleScopeKey(target, checkpoint)) ?? {},
+          listStyles.get(listStyleScopeKey(source, checkpoint)) ?? {},
         ),
       ),
     )
     cursor = checkpoint.targetTo
   }
 
-  parts.push(target.slice(cursor, draftEnd))
+  parts.push(source.slice(cursor, draftEnd))
   return parts.join("")
 }

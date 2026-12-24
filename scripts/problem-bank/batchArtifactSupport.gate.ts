@@ -1,7 +1,8 @@
-import { mkdtemp } from "node:fs/promises"
+import { appendFile, cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { resolve } from "node:path"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, onTestFinished } from "vitest"
+import policy from "../../curriculum/problem-bank/engine-contract-policy.json"
 import { provenanceErrors } from "./batchArtifactSupport"
 import { sealReview } from "./batchPipeline.mjs"
 import {
@@ -10,6 +11,7 @@ import {
   checkImageBatch029State,
   readCommittedImageBatch029,
 } from "./imageBatch029Support"
+import { buildSeedBatchArtifacts, SEED_BATCH_ID } from "./seedBatchSupport"
 import {
   buildWorkplaceNotesBatch021Artifacts,
   checkWorkplaceNotesBatch021State,
@@ -18,6 +20,49 @@ import {
 
 const repositoryRoot = process.cwd()
 const NONEXISTENT_SHA = "0".repeat(40)
+
+describe("regression engine contract", () => {
+  async function copySeedInputs() {
+    const root = await mkdtemp(resolve(tmpdir(), "nabimd-engine-contract-"))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    const inputs = new Set([
+      "package.json",
+      "curriculum/problem-bank/engine-contract-policy.json",
+      `curriculum/problem-bank/batches/${SEED_BATCH_ID}`,
+      "src/markdown/parser.ts",
+      ...policy.files,
+    ])
+    for (const path of inputs) {
+      await cp(resolve(repositoryRoot, path), resolve(root, path), { recursive: true })
+    }
+    return root
+  }
+
+  it("changes only the current contract when only parser.ts changes", async () => {
+    const root = await copySeedInputs()
+    const before = await buildSeedBatchArtifacts({ repositoryRoot: root })
+    await appendFile(resolve(root, "src/markdown/parser.ts"), "\n// Parser change\n")
+    const after = await buildSeedBatchArtifacts({ repositoryRoot: root })
+
+    expect(after.engineContract).toEqual(before.engineContract)
+    expect(after.verification).toEqual(before.verification)
+    expect(after.regressionEngineContract.engineContractDigest).not.toBe(
+      before.regressionEngineContract.engineContractDigest,
+    )
+  })
+
+  it("rejects a parser dependency that is not pinned to the policy version", async () => {
+    const root = await copySeedInputs()
+    const path = resolve(root, "package.json")
+    const manifest = JSON.parse(await readFile(path, "utf8"))
+    const version = manifest.dependencies["mdast-util-from-markdown"]
+    manifest.dependencies["mdast-util-from-markdown"] = `^${version}`
+    await writeFile(path, JSON.stringify(manifest))
+    await expect(buildSeedBatchArtifacts({ repositoryRoot: root })).rejects.toThrow(
+      `Engine dependency mdast-util-from-markdown must be pinned to ${version}; received ^${version}`,
+    )
+  })
+})
 
 function isProvenanceError(error: string) {
   return (

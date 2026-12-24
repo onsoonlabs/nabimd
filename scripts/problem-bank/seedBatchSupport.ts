@@ -17,13 +17,13 @@ import {
   normalizeBatch,
   verifyBatchFixtures,
 } from "./batchPipeline.mjs"
+import { buildEngineContract } from "./engineContract"
 import { canonicalJson, sha256 } from "./pipeline.mjs"
 
 export const SEED_BATCH_ID = "2026-07-19-milestone-1-foundation-001"
 
 const BANK_ROOT = "curriculum/problem-bank"
 const BATCH_ROOT = `${BANK_ROOT}/batches/${SEED_BATCH_ID}`
-const POLICY_FILE = `${BANK_ROOT}/engine-contract-policy.json`
 
 const fixtureRoleMap = {
   canonical: "canonical",
@@ -82,37 +82,6 @@ function toBatchCandidate(problem: (typeof level12SeedProblems)[number]) {
   return candidate
 }
 
-async function buildEngineContract(repositoryRoot: string) {
-  const policy = await readJson(resolve(repositoryRoot, POLICY_FILE))
-  const files = await Promise.all(
-    policy.files.map(async (path: string) => ({
-      path,
-      sha256: sha256(await readFile(resolve(repositoryRoot, path), "utf8")),
-    })),
-  )
-  const packageJson = await readJson(resolve(repositoryRoot, "package.json"))
-  const dependencies = policy.dependencies.map(
-    ({ name, version }: { name: string; version: string }) => {
-      const actual = packageJson.dependencies?.[name]
-      if (actual !== version) {
-        throw new Error(
-          `Engine dependency ${name} must be pinned to ${version}; received ${String(actual)}`,
-        )
-      }
-      return { name, version }
-    },
-  )
-  const policyDigest = sha256(policy)
-  const artifact = {
-    schemaVersion: 2,
-    policyId: policy.policyId,
-    policyDigest,
-    files,
-    dependencies,
-  }
-  return { ...artifact, engineContractDigest: sha256(artifact) }
-}
-
 export async function buildSeedBatchArtifacts({
   repositoryRoot,
 }: {
@@ -146,7 +115,7 @@ export async function buildSeedBatchArtifacts({
       left.id.localeCompare(right.id),
     ),
   }
-  const regressionEngineContract = await buildEngineContract(repositoryRoot)
+  const regressionEngineContract = await buildEngineContract({ repositoryRoot })
   const regressionVerification = await verifyBatchFixtures({
     normalized,
     fixtureArtifact,

@@ -10,15 +10,25 @@
     "src/engine/evaluateEditorial.ts",
     "src/engine/evaluationContext.ts",
     "src/engine/markdownAst.ts",
+    "src/engine/matchDiagnostics.ts",
     "src/engine/sectionIndex.ts",
     "src/engine/predicates/heading.ts",
     "src/engine/predicates/structural.ts",
-    "src/engine/types.ts"
+    "src/engine/types.ts",
+    "src/markdown/parser.ts"
   ],
   "dependencies": [
     {
       "name": "mdast-util-from-markdown",
       "version": "2.0.3"
+    },
+    {
+      "name": "mdast-util-gfm",
+      "version": "3.1.0"
+    },
+    {
+      "name": "micromark-extension-gfm",
+      "version": "3.0.0"
     }
   ]
 }
