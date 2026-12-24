@@ -170,7 +170,7 @@ export async function moderate(
     verdict = await askModel(env.AI, line)
   } catch (error) {
     if (report) report("signature_moderation_failed", error, line)
-    else logFailure("signature_moderation_failed", error)
+    else logFailure("signature_moderation_failed", error, line)
   }
   await env.NABIMD_DB.prepare(
     `UPDATE signatures
