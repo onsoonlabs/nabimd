@@ -2,7 +2,7 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { App } from "./App"
 import { ErrorBoundary } from "./components/ErrorBoundary"
-import { startAnalyticsIfConsented } from "./consent/consent"
+import { startAnalyticsIfConsented, watchConsentChanges } from "./consent/consent"
 import { startErrorMonitoring } from "./monitoring/errorMonitoring"
 import { removeRetiredProgress } from "./progress/learningStore"
 
@@ -23,6 +23,7 @@ void startErrorMonitoring()
 // The retired drill's sessionStorage progress is removed unread (plan §4.5).
 removeRetiredProgress()
 startAnalyticsIfConsented()
+watchConsentChanges()
 
 createRoot(rootElement).render(
   <StrictMode>

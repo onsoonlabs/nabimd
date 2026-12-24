@@ -369,6 +369,28 @@ describe("Cloudflare worker", () => {
     expect(log.mock.calls).toEqual([[JSON.stringify({ event, error: "database unavailable" })]])
   })
 
+  it("redacts the first moderation error and leaves the posted line pending", async () => {
+    const id = "3f2b8a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
+    const { env, bind, aiRun } = createEnv({
+      changes: 1,
+      modelAnswer: new Error(`AI unavailable: XYZ private line ${id}`),
+    })
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    const response = await worker.fetch(
+      signatureRequest({ id, initials: "XYZ", message: "private line", website: "" }),
+      env,
+    )
+
+    expect(response.status).toBe(201)
+    expect(aiRun).toHaveBeenCalledOnce()
+    expect(bind).toHaveBeenCalledWith(null, expect.any(Number), id)
+    expect(log.mock.calls).toEqual([[JSON.stringify({
+      event: "signature_moderation_failed",
+      error: "AI unavailable: [redacted] [redacted] [redacted]",
+    })]])
+  })
+
   it("reports daily model failures without logging the line and still counts the attempt", async () => {
     const { env, bind } = createEnv({
       rows: [{ id: "first-id", initials: "XYZ", message: "private line" }],

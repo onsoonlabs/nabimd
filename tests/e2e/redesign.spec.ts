@@ -378,3 +378,42 @@ test.describe("on a touch phone", () => {
     }
   })
 })
+
+test("⑦ withdrawing in another tab stops visits and keeps the practice draft", async ({ page, context }) => {
+  const settings = await context.newPage()
+  for (const tab of [page, settings]) {
+    await tab.route("https://static.cloudflareinsights.com/**", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: `(() => {
+          if (window.__cfBeacon?.load === "single") return
+          window.__cfBeacon = { load: "single" }
+          window.visits = 0
+          const push = history.pushState
+          history.pushState = function (...args) {
+            push.apply(this, args)
+            if (window.__cfBeacon) window.visits++
+          }
+        })()`,
+      }),
+    )
+  }
+
+  await page.goto("./")
+  await page.getByTestId("consent-accept").click()
+  const visits = () => page.evaluate(() => (window as Window & { visits: number }).visits)
+  await expect.poll(visits).toBe(0)
+  await page.locator('[data-mark="unordered-list"]').click()
+  await expect.poll(visits).toBe(1)
+  const target = targetById.get(await currentProblemId(page))!
+  const draft = target.replace(/\n- ([^\n]*)$/, "\n$1")
+  await replaceDraft(page, draft)
+
+  await settings.goto("./")
+  await settings.getByTestId("open-cookies").click()
+  await settings.getByTestId("consent-reject").click()
+  await page.waitForFunction(() => !("__cfBeacon" in window))
+  await page.evaluate(() => history.pushState(null, "", "#next"))
+  expect(await visits()).toBe(1)
+  expect(await readDraft(page)).toBe(draft)
+})
