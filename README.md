@@ -36,7 +36,7 @@ Check (⌘↩ or Ctrl+↩).
   list. Each one is "not tried", "tried" or "familiar" (three passes). Pick a
   mark to practise it, or start **today's five**: five documents that favour
   marks you have not tried, ending on a summary of what you wrote.
-- **Two languages.** The Korean screen uses 120 Korean documents written for
+- **Two languages.** The Korean screen uses 158 Korean documents written for
   this release. The English screen offers 316 documents across five levels,
   including 148 at Level 1. Each language's documents load as their own chunk.
 - **Stays in this browser.** Progress is saved in this browser only, with no

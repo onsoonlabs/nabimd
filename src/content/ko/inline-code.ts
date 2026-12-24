@@ -58,6 +58,27 @@ export const inlineCodeDocs: readonly KoDoc[] = [
     target: "# 여행 사진 정리\n\n사진은 `가을여행` 폴더에 둔다.\n파일 이름은 `날짜_장소.jpg` 꼴로 바꾼다.",
     prose: [["사진은", "찍은 사진은"], ["바꾼다", "맞춘다"]],
   },
+  {
+    slug: "clock",
+    type: "버그 신고",
+    title: "알람 요일",
+    target: "# 알람 요일\n\n알람 반복을 `평일`로 설정했다.\n토요일 아침에도 알람이 울렸다.",
+    prose: [["아침", "저녁"], ["토요일", "일요일"]],
+  },
+  {
+    slug: "caption",
+    type: "AI에게 보내는 요청문",
+    title: "자막 교정",
+    target: "# 자막 교정\n\n`intro.srt`에서 틀린 글자만 고친다.\n자막이 뜨는 시각은 그대로 둔다.",
+    prose: [["틀린", "빠진"], ["고친다", "보완한다"]],
+  },
+  {
+    slug: "scale",
+    type: "할 일",
+    title: "재단 도안 출력",
+    target: "# 재단 도안 출력\n\n인쇄 창에서 `실제 크기`를 선택한다.\n시험 삼아 첫 장의 눈금 간격을 자로 재 본다.",
+    prose: [["첫", "마지막"], ["눈금", "격자"]],
+  },
 ]
 
 export const inlineCodeCards = markCards("inline-code", inlineCodeDocs)

@@ -58,6 +58,27 @@ export const blockquoteDocs: readonly KoDoc[] = [
     target: "# 모아 메모 주의\n\n> 앱을 지우면 기기에만 있던 메모도 사라진다.\n\n중요한 메모는 먼저 내보낸다.",
     prose: [["중요한 메모", "꼭 남길 메모"], ["내보낸다", "백업한다"]],
   },
+  {
+    slug: "bell",
+    type: "회의 메모",
+    title: "수업 종소리",
+    target: "# 수업 종소리\n\n맨 뒷자리 학생이 손을 들었다.\n\n> 창문을 닫으면 종이 울려도 안 들린다.",
+    prose: [["창문", "뒷문"], ["학생", "학생 한 명"]],
+  },
+  {
+    slug: "rice",
+    type: "레시피",
+    title: "누룽지 만들기",
+    target: "# 누룽지 만들기\n\n아버지가 밥을 펴면서 하신 말이다.\n\n> 주걱에 물을 묻히면 밥알이 덜 달라붙는다.",
+    prose: [["아버지", "어머니"], ["주걱", "숟가락"]],
+  },
+  {
+    slug: "meter",
+    type: "버그 신고",
+    title: "걸음 수 오류",
+    target: "# 걸음 수 오류\n\n산책 모임에서 이런 제보가 들어왔다.\n\n> 버스를 타고 가는 동안에도 걸음 수가 늘었다.",
+    prose: [["버스", "기차"], ["산책", "걷기"]],
+  },
 ]
 
 export const blockquoteCards = markCards("blockquote", blockquoteDocs)
