@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { navigate, type Route, useRoute } from "./app/routes"
 import { useBank } from "./app/useBank"
 import { usePracticeSession } from "./app/usePracticeSession"
@@ -30,8 +30,9 @@ function Shell({ route }: { route: Route }) {
 
   const session = usePracticeSession(route, bank, lang, savedLang)
   const { collection, earned, saveNotice } = session
-  const [consentOpen, setConsentOpen] = useState(() => readConsent() === null)
-  const closeConsent = useCallback(() => setConsentOpen(false), [])
+  const [consent, setConsent] = useState<"initial" | HTMLButtonElement | null>(
+    () => readConsent() === null ? "initial" : null,
+  )
 
   return (
     <div className="rd">
@@ -78,7 +79,11 @@ function Shell({ route }: { route: Route }) {
       ) : route.name === "convert" ? (
         <ConvertScreen />
       ) : route.name === "home" ? (
-        <HomeScreen bank={bank} {...session.home} onOpenCookies={() => setConsentOpen(true)} />
+        <HomeScreen
+          bank={bank}
+          {...session.home}
+          onOpenCookies={(event) => setConsent(event.currentTarget)}
+        />
       ) : route.name === "practice" ? (
         <PracticeScreen
           key={session.sheet}
@@ -99,7 +104,12 @@ function Shell({ route }: { route: Route }) {
       ) : (
         <DoneScreen {...session.done} onHome={() => navigate({ name: "home" })} />
       )}
-      {consentOpen ? <ConsentBanner onClose={closeConsent} /> : null}
+      {consent && (
+        <ConsentBanner
+          opener={consent === "initial" ? undefined : consent}
+          onClose={() => setConsent(null)}
+        />
+      )}
     </div>
   )
 }

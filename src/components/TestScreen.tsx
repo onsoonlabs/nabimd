@@ -7,6 +7,7 @@ import { derivePlaintextStarter } from "../content/plaintextStarter"
 import { normalizeWonSign } from "../editor/koreanInput"
 import { useText } from "../i18n/useText"
 import { CopyButton } from "./CopyButton"
+import { focusOnMount } from "./focusOnMount"
 import { MarkdownKeys } from "./MarkdownKeys"
 import { RenderedDocumentBody } from "./RenderedDocument"
 import { useRenderLabels } from "./useRenderLabels"
@@ -45,6 +46,7 @@ export function TestScreen({ bank }: { bank: BankState }) {
   const { t } = useText()
   const labels = useRenderLabels()
   const [prepared, prepare] = useState(false)
+  const [keyboardStart, setKeyboardStart] = useState(false)
   const [end, start] = useState<number>()
   const [seconds, update] = useState(60)
   const [round, retry] = useState(0)
@@ -83,7 +85,8 @@ export function TestScreen({ bank }: { bank: BankState }) {
       window.removeEventListener("focus", tick)
     }
   }, [end, finished])
-  function begin() {
+  function begin(fromKeyboard: boolean) {
+    setKeyboardStart(fromKeyboard)
     composing.current = false
     write("")
     record([])
@@ -123,7 +126,7 @@ export function TestScreen({ bank }: { bank: BankState }) {
             className="rd-btn rd-btn--primary"
             type="button"
             disabled={!prepared || items.length !== 5}
-            onClick={begin}
+            onClick={(event) => begin(event.detail === 0)}
           >
             {t("quiz.go")}
           </button>
@@ -168,9 +171,9 @@ export function TestScreen({ bank }: { bank: BankState }) {
           <button
             type="button"
             className="rd-btn rd-btn--ghost"
-            onClick={() => {
+            onClick={(event) => {
               retry(round + 1)
-              begin()
+              begin(event.detail === 0)
             }}
           >
             {t("quiz.again")}
@@ -182,7 +185,7 @@ export function TestScreen({ bank }: { bank: BankState }) {
   return (
     <main className="rd-main rd-practice quiz" data-question={item.id}>
       {announcement}
-      <h1>
+      <h1 ref={keyboardStart ? undefined : focusOnMount} tabIndex={-1}>
         {t("nav.test")} · {results.length + 1}/5{" "}
         <time role="timer">{t("quiz.time", { seconds })}</time>
       </h1>
@@ -209,6 +212,7 @@ export function TestScreen({ bank }: { bank: BankState }) {
               </i>
             ))}
             <input
+              autoFocus={keyboardStart}
               type="text"
               aria-label={t("quiz.input")}
               aria-describedby="quiz-question quiz-gap"

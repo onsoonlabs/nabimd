@@ -9,6 +9,75 @@ test.beforeEach(async ({ page }) => {
   )
 })
 
+test.describe("mobile focus", () => {
+  test.use({ viewport: { width: 320, height: 568 } })
+
+  test("keyboard entry focuses the first link and leaving the header dismisses the menu", async ({ page }) => {
+    await page.goto("./guide")
+    const menu = page.getByRole("button", { name: "메뉴" })
+    await menu.press("Enter")
+    await expect(page.locator(".main-nav a:visible").first()).toBeFocused()
+    await menu.press("Tab")
+    await expect(page.getByRole("searchbox")).toBeFocused()
+    await expect(menu).toHaveAttribute("aria-expanded", "false")
+  })
+
+  test("Escape closes settings and then the menu, one at a time", async ({ page }) => {
+    await page.goto("./")
+    const menu = page.getByRole("button", { name: "메뉴" })
+    const settings = page.getByTestId("settings")
+    await menu.press("Enter")
+    await settings.press("Enter")
+    await expect(page.getByTestId("clear-progress")).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(settings).toBeFocused()
+    await expect(settings).toHaveAttribute("aria-expanded", "false")
+    await expect(menu).toHaveAttribute("aria-expanded", "true")
+    await page.keyboard.press("Escape")
+    await expect(menu).toHaveAttribute("aria-expanded", "false")
+    await expect(menu).toBeFocused()
+  })
+
+  test("practice dialogs return to a visible header button", async ({ page }) => {
+    await page.goto("./practice")
+    await page.getByTestId("rd-editor").waitFor()
+    const menu = page.getByRole("button", { name: "메뉴" })
+    const album = page.locator(".mobile-collection")
+    for (const opener of [menu, album]) {
+      await menu.press("Enter")
+      if (opener === menu) await page.locator(".main-nav").getByText("기호 사전").press("Enter")
+      else await album.press("Enter")
+      await expect(page.locator("dialog")).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(page.locator("dialog")).toBeHidden()
+      await expect(opener).toBeFocused()
+    }
+  })
+
+  test("settings scrolls only at double text size and reveals both focused actions", async ({ page }) => {
+    await page.goto("./")
+    await page.getByRole("button", { name: "메뉴" }).press("Enter")
+    await page.getByTestId("settings").press("Enter")
+    await page.getByTestId("clear-progress").press("Enter")
+    const panel = page.locator(".rd-settings__panel")
+    const overflow = () => panel.evaluate((el) => el.scrollHeight - el.clientHeight)
+    await page.evaluate(() => document.fonts.ready)
+    expect(await overflow()).toBe(0)
+    await page.addStyleTag({ content: "html { font-size: 200% }" })
+    await expect(panel).toBeInViewport({ ratio: 1 })
+    expect(await overflow()).toBeGreaterThan(0)
+    const confirm = page.getByTestId("clear-progress-confirm")
+    await page.keyboard.press("Tab")
+    await expect(confirm).toBeFocused()
+    await expect(confirm).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press("Tab")
+    const cancel = page.getByRole("button", { name: "그대로 둔다" })
+    await expect(cancel).toBeFocused()
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+    expect(await panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  })
+})
+
 test("test results stay local, retries rotate, and the deadline beats a late submission", async ({
   page,
 }) => {

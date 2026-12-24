@@ -1,9 +1,31 @@
-import { render, screen, within } from "@testing-library/react"
+import { act, render, screen, within } from "@testing-library/react"
 import { expect, it } from "vitest"
 import { koreanItems } from "../app/bankKo"
 import { LanguageProvider } from "../i18n/useText"
 import { emptyLangProgress } from "../progress/learning"
 import { DoneScreen } from "./DoneScreen"
+
+it("focuses the completed set once, before the board resolves", async () => {
+  const items = koreanItems().slice(0, 5)
+  const progress = emptyLangProgress()
+  render(
+    <LanguageProvider initialLang="ko">
+      <DoneScreen
+        summary={{ items, results: items.map(() => ({ passed: true })), before: progress }}
+        progress={progress}
+        onAgain={() => {}}
+        onHome={() => {}}
+      />
+    </LanguageProvider>,
+  )
+  const title = screen.getByRole("heading", { level: 1, name: "다섯 장을 썼다." })
+  expect(title).toHaveFocus()
+  expect(title).toHaveAttribute("tabindex", "-1")
+  const again = screen.getByTestId("again")
+  again.focus()
+  await act(async () => {})
+  expect(again).toHaveFocus()
+})
 
 it.each(["ko", "en"] as const)("offers another try only for a known retry in %s", (lang) => {
   const items = koreanItems().slice(0, 3)

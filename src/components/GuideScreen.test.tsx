@@ -7,6 +7,29 @@ import { GuideScreen } from "./GuideScreen"
 
 const title = "조사 앞에서 별표가 그대로 보일 때"
 
+it.each([false, true])("focuses only the selected entry, even after a search (embedded %s)", async (embedded) => {
+  const user = userEvent.setup()
+  const guide = (mark?: "bold" | "italic") => (
+    <LanguageProvider initialLang="ko">
+      <GuideScreen embedded={embedded} mark={mark} />
+    </LanguageProvider>
+  )
+  const { rerender } = render(guide())
+  const search = screen.getByRole("searchbox")
+  await user.type(search, "bold")
+  const link = screen.getByRole("link", { name: /굵게/ })
+  link.focus()
+  await user.keyboard("{Enter}")
+  if (!embedded) rerender(guide("bold"))
+  const heading = screen.getByRole("article").querySelector("h2")
+  expect(heading).toHaveFocus()
+  expect(heading).toHaveAttribute("tabindex", "-1")
+  await user.type(search, "bold")
+  await user.clear(search)
+  if (!embedded) rerender(guide("italic"))
+  expect(search).toHaveFocus()
+})
+
 it.each(["ko", "en"] as const)("shows particle guidance only for Korean bold and italic (%s)", (lang) => {
   const { rerender } = render(<></>)
   for (const mark of MARKS) {

@@ -1,7 +1,8 @@
 import { Menu, X } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useRef, useState } from "react"
 import { navigate, routeHref, type Route } from "../app/routes"
 import { useText } from "../i18n/useText"
+import { focusOnMount } from "./focusOnMount"
 
 export type Panel = "collection" | "guide"
 
@@ -15,25 +16,42 @@ export function AppHeader({
   onPanel: (name: Panel) => void
 }) {
   const { lang, setLang, t } = useText()
-  const [open, setOpen] = useState(false)
+  const [menu, setMenu] = useState<"keyboard" | "pointer" | null>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const open = menu !== null
+  function closeMenu() {
+    // showModal restores the active element, so leave it on a visible trigger.
+    if (open) menuButton.current?.focus()
+    setMenu(null)
+  }
   const base = import.meta.env.BASE_URL
   const current = route.name === "home" || route.name === "done" ? "practice" : route.name
   const routes = ["practice", "test", "guide", "convert", "collection"] as const
   return (
     <header
       className="rd-header"
+      onBlur={(event) => {
+        // No target means a window switch or a tap Safari does not focus.
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          setMenu(null)
+        }
+      }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") setOpen(false)
+        if (e.key === "Escape" && open) {
+          e.stopPropagation()
+          closeMenu()
+        }
       }}
     >
       <a
         aria-label={t("header.home")}
         className="rd-logo"
         href={base}
+        onFocus={() => setMenu(null)}
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey) return
           event.preventDefault()
-          setOpen(false)
+          setMenu(null)
           navigate({ name: "home" })
         }}
       >
@@ -46,12 +64,13 @@ export function AppHeader({
           return (
             <a
               key={name}
+              ref={menu === "keyboard" && name === routes[0] ? focusOnMount : undefined}
               href={routeHref(dest, base)}
               aria-current={current === name ? "page" : undefined}
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey) return
                 e.preventDefault()
-                setOpen(false)
+                closeMenu()
                 if (route.name === "practice" && (name === "guide" || name === "collection"))
                   onPanel(name)
                 else if (name !== "practice" || route.name !== "practice") navigate(dest)
@@ -65,8 +84,9 @@ export function AppHeader({
       <button
         className="mobile-collection rd-link"
         type="button"
-        onClick={() => {
-          setOpen(false)
+        onClick={(event) => {
+          event.currentTarget.focus()
+          setMenu(null)
           if (route.name === "practice") onPanel("collection")
           else navigate({ name: "collection" })
         }}
@@ -88,7 +108,7 @@ export function AppHeader({
             if (route.name === "practice" && route.lang) {
               navigate({ ...route, lang: next }, { replace: true })
             }
-            setOpen(false)
+            closeMenu()
           }}
         >
           {t("lang.toggle")}
@@ -96,10 +116,11 @@ export function AppHeader({
       </div>
       <button
         className="mobile-menu"
+        ref={menuButton}
         type="button"
         aria-label={t("nav.menu")}
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={(event) => setMenu(open ? null : event.detail === 0 ? "keyboard" : "pointer")}
       >
         {open ? <X /> : <Menu />}
       </button>

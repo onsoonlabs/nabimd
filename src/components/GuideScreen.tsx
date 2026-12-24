@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { guideEntry, moreGuideEntries, symbols } from "../app/guide"
 import { MARKS, markNameKey, type MarkId } from "../app/marks"
 import { navigate, routeHref } from "../app/routes"
@@ -62,6 +62,14 @@ export function GuideScreen({ mark, embedded = false }: { mark?: MarkId; embedde
   const [local, select] = useState<MarkId>()
   const [spaces, toggle] = useState(false)
   const current = embedded ? local : mark
+  const heading = useRef<HTMLHeadingElement>(null)
+  const selected = useRef<MarkId | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (current && selected.current === current && heading.current) {
+      selected.current = undefined
+      heading.current.focus()
+    }
+  }, [current, query])
   const filter = query.toLowerCase().trim()
   const found = MARKS.filter((id) =>
     [
@@ -87,7 +95,7 @@ export function GuideScreen({ mark, embedded = false }: { mark?: MarkId; embedde
       />
       {entry && !query && (
         <article className="entry">
-          <h2>{entry.name}</h2>
+          <h2 ref={heading} tabIndex={-1}>{entry.name}</h2>
           <p>{entry.role}</p>
           {entry.alignment && <p>{entry.alignment}</p>}
           <ExamplePair key={current} source={entry.source} spaces={spaces}>
@@ -141,6 +149,8 @@ export function GuideScreen({ mark, embedded = false }: { mark?: MarkId; embedde
             onClick={(e) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey) return
               e.preventDefault()
+              if (id === current && heading.current) heading.current.focus()
+              else selected.current = id
               search("")
               if (embedded) {
                 select(id)

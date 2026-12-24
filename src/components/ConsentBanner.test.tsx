@@ -52,10 +52,36 @@ it("closes on a first refusal even if both storage operations fail", () => {
   expect(screen.queryByRole("alert")).toBeNull()
 })
 
+it("only treats Escape inside the banner as a first refusal", () => {
+  render(<textarea />)
+  const editor = screen.getByRole("textbox")
+  editor.focus()
+  const onClose = showBanner()
+  expect(editor).toHaveFocus()
+  fireEvent.keyDown(editor, { key: "Escape" })
+  expect(onClose).not.toHaveBeenCalled()
+  expect(consent.readConsent()).toBeNull()
+  const reject = screen.getByTestId("consent-reject")
+  reject.focus()
+  fireEvent.keyDown(reject, { key: "Escape" })
+  expect(onClose).toHaveBeenCalledOnce()
+  expect(consent.readConsent()?.analytics).toBe(false)
+})
+
+it("moves from the keyboard choice button to the first enabled checkbox", () => {
+  showBanner()
+  const choose = screen.getByRole("button", { name: "항목 고르기" })
+  choose.focus()
+  fireEvent.click(choose, { detail: 0 })
+  expect(screen.getByTestId("consent-stats")).toHaveFocus()
+})
+
 it("preserves the saved choice on Escape", () => {
   consent.storeConsent(true)
   const onClose = showBanner()
-  fireEvent.keyDown(document, { key: "Escape" })
+  const reject = screen.getByTestId("consent-reject")
+  reject.focus()
+  fireEvent.keyDown(reject, { key: "Escape" })
   expect(onClose).toHaveBeenCalledOnce()
   expect(consent.readConsent()?.analytics).toBe(true)
 })
