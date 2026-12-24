@@ -58,6 +58,48 @@ export const codeBlockDocs: readonly KoDoc[] = [
     target: "# 여행 짐 목록\n\n지난번 짐 목록을 글자 그대로 붙여 둔다.\n\n```\n여권, 충전기, 우산\n상비약, 여벌 옷\n```",
     prose: [["지난번", "작년"], ["붙여 둔다", "옮겨 둔다"]],
   },
+  {
+    slug: "lines",
+    type: "README 조각",
+    title: "응모작 수",
+    target: "# 응모작 수\n\n제목을 한 줄에 하나씩 적은 파일이다.\n줄 수를 센다.\n\n```sh\nwc -l < titles.txt\n```",
+    prose: [["제목", "작품명"], ["파일", "문서"]],
+  },
+  {
+    slug: "names",
+    type: "README 조각",
+    title: "출석부 정리",
+    target: "# 출석부 정리\n\n명단에서 같은 이름은 한 번만 남겨 출력한다.\n\n```sh\nsort -u names.txt\n```",
+    prose: [["명단", "목록"], ["이름", "별명"]],
+  },
+  {
+    slug: "tail",
+    type: "README 조각",
+    title: "온도 기록",
+    target: "# 온도 기록\n\n측정값이 계속 쌓인다. 최근 다섯 줄만 읽는다.\n\n```sh\ntail -n 5 temp.log\n```",
+    prose: [["계속", "매분"], ["읽는다", "본다"]],
+  },
+  {
+    slug: "ticket",
+    type: "README 조각",
+    title: "대기표 인쇄",
+    target: "# 대기표 인쇄\n\n번호가 한 자리여도 세 자리에 맞춰 앞에 0을 붙인다.\n\n```python\nprint(str(7).zfill(3))\n```",
+    prose: [["대기표", "번호표"], ["인쇄", "출력"]],
+  },
+  {
+    slug: "copies",
+    type: "할 일",
+    title: "원고 대조",
+    target: "# 원고 대조\n\n인쇄소에 보낸 원고와 내 사본이 같은지 비교한다.\n\n```sh\ndiff sent.txt copy.txt\n```",
+    prose: [["인쇄소", "편집부"], ["사본", "파일"]],
+  },
+  {
+    slug: "label",
+    type: "README 조각",
+    title: "상품 꼬리표",
+    target: "# 상품 꼬리표\n\n긴 품목명도 짧은 품목명도 가운데에 맞춘다.\n\n```css\n.tag { text-align: center }\n```",
+    prose: [["상품", "물품"], ["품목명", "상품명"]],
+  },
 ]
 
 export const codeBlockCards = markCards("code-block", codeBlockDocs)

@@ -58,6 +58,34 @@ export const imageDocs: readonly KoDoc[] = [
     target: "# 요청: 그림 설명\n\n![창가의 화분](https://example.com/img/plant.jpg)\n\n이 그림을 한 문장으로 설명한다.",
     prose: [["한 문장", "두 문장"], ["설명한다", "묘사한다"]],
   },
+  {
+    slug: "hinge",
+    type: "할 일",
+    title: "찬장 수리",
+    target: "# 찬장 수리\n\n![나사가 빠진 위쪽 경첩](https://example.com/hinge.jpg)\n\n문짝이 처져서 아래 칸에 닿는다.",
+    prose: [["찬장", "옷장"], ["위쪽", "아래쪽"]],
+  },
+  {
+    slug: "bud",
+    type: "할 일",
+    title: "콩 관찰 일지",
+    target: "# 콩 관찰 일지\n\n![껍질을 뚫고 나온 흰 뿌리](https://example.com/bean.jpg)\n\n내일은 자를 대고 길이를 잰다.",
+    prose: [["내일", "다음 날"], ["잰다", "기록한다"]],
+  },
+  {
+    slug: "pier",
+    type: "여행 계획",
+    title: "나룻배 타는 곳",
+    target: "# 나룻배 타는 곳\n\n매표소 뒤로 돌아가면 이 표지가 보인다.\n\n![배 그림과 왼쪽 화살표](https://example.com/boat.png)",
+    prose: [["매표소", "대합실"], ["왼쪽", "오른쪽"]],
+  },
+  {
+    slug: "braid",
+    type: "레시피",
+    title: "꽈배기 모양",
+    target: "# 꽈배기 모양\n\n![두 가닥을 꼬아 붙인 반죽](https://example.com/twist.jpg)\n\n튀길 때 풀리지 않게 끝을 꼭 누른다.",
+    prose: [["반죽", "빵 반죽"], ["꼭", "꾹"]],
+  },
 ]
 
 export const imageCards = markCards("image", imageDocs)
