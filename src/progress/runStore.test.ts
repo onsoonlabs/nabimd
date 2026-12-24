@@ -30,6 +30,53 @@ function twoTabs() {
 }
 
 describe("one run store per tab", () => {
+  it.each(["expired", "today", "empty"])("retries the opening read before choosing a set (%s)", (state) => {
+    const storage = new MemoryStorage()
+    if (state !== "empty") {
+      storage.setItem(key, JSON.stringify({
+        day: state === "today" ? day : "2000-01-01", lang: "ko", ids,
+        index: 2, passed: [true, true, false, false, false],
+      }))
+    }
+    const read = vi.spyOn(storage, "getItem").mockImplementationOnce(() => { throw new Error("busy") })
+    const store = createRunStore(storage)
+    const opened = store.open("ko", bank)
+    if (state === "today") expect(opened).toMatchObject({ index: 2, items })
+    else expect(opened).toBeNull()
+    expect(read).toHaveBeenCalledTimes(2)
+    const index = state === "today" ? 3 : 2
+    expect(store.save(run(opened?.index ?? 0))).toBe("saved")
+    expect(store.save(run(index))).toBe("saved")
+    expect(createRunStore(storage).open("ko", bank)).toMatchObject({ index, items })
+  })
+
+  it("keeps reporting an unread opening until a safe save is possible", () => {
+    const storage = new MemoryStorage()
+    const store = createRunStore(storage)
+    const read = vi.spyOn(storage, "getItem").mockImplementation(() => { throw new Error("blocked") })
+    expect(store.open("ko", bank)).toBeNull()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(store.save(run(0))).toBe("failed")
+    expect(store.canContinue(run(1))).toBe(true)
+    expect(store.save(run(1))).toBe("failed")
+    read.mockRestore()
+    expect(storage.getItem(key)).toBeNull()
+    expect(store.save(run(2))).toBe("saved")
+    expect(createRunStore(storage).open("ko", bank)?.index).toBe(2)
+  })
+
+  it("does not claim a set discovered only after both opening reads failed", () => {
+    const { storage, first } = twoTabs()
+    first.save(run(2))
+    const store = createRunStore(storage)
+    const read = vi.spyOn(storage, "getItem").mockImplementation(() => { throw new Error("blocked") })
+    expect(store.open("ko", bank)).toBeNull()
+    read.mockRestore()
+    expect(store.save(run(0))).toBe("failed")
+    expect(store.canContinue(run(0))).toBe(false)
+    expect(store.open("ko", bank)?.index).toBe(2)
+  })
+
   it("writes only the v1 fields and allows its own sheet replacement", () => {
     const { storage, first } = twoTabs()
     first.save(run(1, true))

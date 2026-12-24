@@ -488,6 +488,49 @@ describe("practice session transitions", () => {
     }
   })
 
+  it("resumes the same fifth sheet after a single opening read error", async () => {
+    localStorage.setItem(runKey, fifthSheet)
+    const read = localStorage.getItem.bind(localStorage)
+    let failed = false
+    const spy = vi.spyOn(localStorage, "getItem").mockImplementation((key) => {
+      if (key === runKey && !failed) {
+        failed = true
+        throw new Error("busy")
+      }
+      return read(key)
+    })
+    try {
+      await renderReady("/practice")
+      await waitFor(editorView)
+      expect(screen.getByTestId("run-progress")).toHaveTextContent("5/5")
+      expect(screen.queryByRole("alert")).toBeNull()
+      expect(read(runKey)).toBe(fifthSheet)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it("keeps a passing deep draft on the sheet and its summary card", async () => {
+    const user = userEvent.setup()
+    const problem = koCardsByMark.heading[0]!.problem
+    const saved = JSON.parse(fifthSheet)
+    saved.ids[4] = problem.id
+    localStorage.setItem(runKey, JSON.stringify(saved))
+    await renderReady("/practice")
+    await waitFor(editorView)
+    await user.click(screen.getByTestId("blank-page-toggle"))
+    const source = problem.target + "\n\n" + ">".repeat(3000) + " a"
+    replaceDraft(source)
+    await user.click(screen.getByTestId("check"))
+    expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "pass")
+    const message = "중첩이 너무 깊어 미리보기를 생략한다."
+    expect(screen.getByTestId("rd-mine")).toHaveTextContent(message)
+    await user.click(screen.getByTestId("next"))
+    const cards = await screen.findByTestId("done-cards")
+    expect(cards.querySelector("code")?.textContent).toBe(source)
+    expect(cards).toHaveTextContent(message)
+  })
+
   it("preserves the five on guide history changes and honors the practice language toggle", async () => {
     const user = userEvent.setup()
     await renderReady("/en/guide/task-list")
@@ -864,6 +907,28 @@ describe("practice session transitions", () => {
 describe("resuming today's five", () => {
   const key = "nabimd.run.v1"
   const warning = "다섯 장의 진행을 저장하지 못했다. 새로고침하면 이전 상태가 열릴 수 있다."
+
+  it("warns while opening reads keep failing and saves after recovery", async () => {
+    const user = userEvent.setup()
+    const read = localStorage.getItem.bind(localStorage)
+    const spy = vi.spyOn(localStorage, "getItem").mockImplementation((k) => {
+      if (k === key) throw new Error("blocked")
+      return read(k)
+    })
+    try {
+      await renderReady("/practice")
+      await waitFor(editorView)
+      expect(screen.getByRole("alert")).toHaveTextContent(warning)
+      await passCurrent(user)
+      expect(screen.getByRole("alert")).toHaveTextContent(warning)
+      expect(read(key)).toBeNull()
+    } finally {
+      spy.mockRestore()
+    }
+    await user.click(screen.getByTestId("next"))
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(JSON.parse(read(key)!)).toMatchObject({ index: 1 })
+  })
 
   async function passFive(user: ReturnType<typeof userEvent.setup>) {
     for (let i = 0; i < 4; i++) {

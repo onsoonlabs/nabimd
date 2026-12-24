@@ -36,7 +36,7 @@ function changedMarks(
 }
 
 function SummaryCard({ item, result }: { item: PracticeItem; result: SheetResult }) {
-  const { source, retriesBefore } = result
+  const { source, retriesBefore, previewLimit } = result
   const { t } = useText()
   const titleId = useId()
   const labels = useRenderLabels()
@@ -69,7 +69,7 @@ function SummaryCard({ item, result }: { item: PracticeItem; result: SheetResult
           className="rd-doc rd-done__render"
           role="group"
         >
-          <RenderedDocumentBody labels={labels} source={source} />
+          {previewLimit ? <p>{t(previewLimit)}</p> : <RenderedDocumentBody labels={labels} source={source} />}
         </div>
       </div>
     </li>

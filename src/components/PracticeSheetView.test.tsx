@@ -194,3 +194,20 @@ it.each([
   await click("check")
   expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "pass")
 })
+
+it.each([
+  ["ko", "ko-heading-moa-memo-readme", ">".repeat(3000) + " a", "중첩이 너무 깊어 미리보기를 생략한다."],
+  ["en", "l1-list-art-box", "+ ".repeat(200) + "a", "Preview omitted because the nesting is too deep."],
+] as const)("keeps a deeply nested wrong answer editable (%s)", async (lang, id, draft, message) => {
+  const { click, write, view } = await openSheet(lang, id)
+  await click("blank-page-toggle")
+  write(draft)
+  await click("check")
+  expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "retry")
+  expect(screen.getByTestId("rd-mine")).toHaveTextContent(message)
+  expect(view.dom).toBeInTheDocument()
+  expect(view.state.doc.toString()).toBe(draft)
+  write("> short")
+  await click("check")
+  expect(screen.getByTestId("rd-mine").querySelector("blockquote")).toHaveTextContent("short")
+})

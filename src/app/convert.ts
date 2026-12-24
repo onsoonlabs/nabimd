@@ -1,8 +1,7 @@
 import type { Nodes } from "mdast"
 import { parseMarkdownSource } from "../markdown/parser"
 import type { Translate } from "../i18n/text"
-
-export const TABLE_CELL_LIMIT = 10_000
+import { previewLimit, TABLE_CELL_LIMIT } from "./previewLimit"
 
 class ConversionError extends Error {}
 
@@ -87,6 +86,8 @@ function escape(value: string) {
 
 export function formatted(source: string, t: Translate) {
   const root = parseMarkdownSource(source)
+  const limit = previewLimit(root, "actual")
+  if (limit) throw new ConversionError(t(limit === "practice.previewTooDeep" ? "convert.tooDeep" : "convert.limit"))
   // References are document-wide, even inside a list or quote. The first definition wins.
   const refs = new Map<string, string>()
   // Remove definitions and only the containers they empty before numbering either output.
@@ -111,7 +112,6 @@ export function formatted(source: string, t: Translate) {
   }
   root.children = root.children.filter(keepContent)
 
-  let cells = 0
   function render(node: Nodes, rich: boolean, index = 0, start?: number): string {
     const text = (s: string) => (rich ? escape(s) : s)
     const tag = (name: string, value: string) =>
@@ -180,8 +180,6 @@ export function formatted(source: string, t: Translate) {
       case "table":
         return tag("table", children("\n"))
       case "tableRow": {
-        if (!rich && (cells += node.children.length) > TABLE_CELL_LIMIT)
-          throw new ConversionError(t("convert.limit"))
         return tag(
           "tr",
           node.children

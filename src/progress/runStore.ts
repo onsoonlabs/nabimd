@@ -36,17 +36,24 @@ function parse(raw: string | null, day: string, lang: Lang) {
  * Merely noticing another tab is ahead must not authorize the next stale check. */
 export function createRunStore(storage: Store) {
   // null means we opened an empty store; undefined means we lost this set.
-  let base: string | null | undefined
+  const unread = Symbol("unread")
+  let base: string | null | undefined | typeof unread
   // A failed completion must not reopen the same snapshot in this tab.
   let completedRaw: string | null = null
 
-  function open(lang: Lang, bank: readonly PracticeItem[], fresh = false) {
+  function readOpening(): string | null | typeof unread {
     try {
-      base = storage.getItem(key)
+      return storage.getItem(key)
     } catch {
-      base = null
+      return unread
     }
-    if (fresh || base === completedRaw) return null
+  }
+
+  function open(lang: Lang, bank: readonly PracticeItem[], fresh = false) {
+    // Retry before picking a new set. A later save cannot restore today's sheets.
+    base = readOpening()
+    if (base === unread) base = readOpening()
+    if (base === unread || fresh || base === completedRaw) return null
     const day = localDay(new Date())
     const saved = parse(base, day, lang)
     if (!saved) return null
@@ -73,6 +80,8 @@ export function createRunStore(storage: Store) {
   }
 
   function isCurrent(run: Run, raw: string | null) {
+    // Without an opening snapshot only an empty store is safe to claim.
+    if (base === unread) return raw === null
     if (raw === base) return true
     const saved = matchingRun(run, raw)
     if (!saved) {
@@ -98,7 +107,7 @@ export function createRunStore(storage: Store) {
     if (base === undefined) return "skipped"
     try {
       const current = storage.getItem(key)
-      if (!isCurrent(run, current)) return "skipped"
+      if (!isCurrent(run, current)) return base === unread ? "failed" : "skipped"
       const { day, lang, index } = run
       if (run.items.length !== RUN_SIZE || index >= RUN_SIZE) {
         if (clear()) return "saved"
@@ -115,7 +124,10 @@ export function createRunStore(storage: Store) {
       return "saved"
     } catch {
       // A failed read gives no authority to delete. Exclude only our own completed set.
-      if (run.index >= RUN_SIZE && run.items.length === RUN_SIZE && matchingRun(run, base)) {
+      if (
+        base !== unread && run.index >= RUN_SIZE &&
+        run.items.length === RUN_SIZE && matchingRun(run, base)
+      ) {
         completedRaw = base
       }
       return "failed"

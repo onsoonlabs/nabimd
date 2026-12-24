@@ -204,3 +204,16 @@ test("converter right-aligns numeric preview cells", async ({ page }) => {
   await expect(amount).toHaveCSS("text-align", "right")
   await expect(page.getByRole("cell", { name: "사과" })).toHaveCSS("text-align", "left")
 })
+
+test("the converter keeps deeply nested Markdown and explains the limit", async ({ page }) => {
+  await page.goto("./convert")
+  await page.getByText("마크다운 → 글", { exact: true }).click()
+  const input = page.getByRole("textbox")
+  const draft = ">".repeat(3000) + " a"
+  await input.fill(draft)
+  const output = page.getByRole("button", { name: "결과", exact: true })
+  if (await output.isVisible()) await output.click()
+  await expect(page.getByRole("alert")).toHaveText("중첩이 너무 깊어 변환할 수 없다.")
+  if (await output.isVisible()) await page.getByRole("button", { name: "입력", exact: true }).click()
+  await expect(input).toHaveValue(draft)
+})
