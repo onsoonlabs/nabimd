@@ -222,3 +222,52 @@ for (const scenario of ["expired", "broken", "language", "clear"]) {
     await expect(page.getByTestId("run-progress")).toContainText("1/5", { timeout: 30000 })
   })
 }
+
+for (const width of [375, 1280]) {
+  test(`rewrite a retried document and return to the summary at ${width}px`, async ({ page }) => {
+    // replaceDraft needs the whole draft on screen; a phone shows one line at a time.
+    const wide = { width: 1280, height: 812 }
+    await page.setViewportSize(wide)
+    const id = await currentProblemId(page)
+    const starter = await readDraft(page)
+    await check(page)
+    await expect(page.getByTestId("rd-bar")).toHaveAttribute("data-tone", "retry")
+    for (const n of [2, 3, 4, 5]) {
+      await expect(page.getByTestId("run-progress")).toContainText(n + "/5")
+      await passCurrent(page)
+      await page.getByTestId("next").click()
+    }
+
+    await page.setViewportSize({ width, height: 812 })
+    const cards = page.getByTestId("done-cards")
+    const rewrite = cards.getByRole("button", { name: / 다시 쓰기$/ })
+    await expect(rewrite).toHaveText("다시 쓰기")
+    const summary = await cards.innerText()
+    const facts = await page.getByTestId("done-facts").innerText()
+    const heading = cards.locator(":scope > li").nth(1).locator(".rd-panel__title")
+    const title = await heading.innerText()
+    await heading.evaluate((el) => { el.textContent = "긴제목".repeat(30) })
+    const bounds = await rewrite.evaluate((button) => {
+      const card = button.closest("li")!
+      const title = card.querySelector("h3")!.getBoundingClientRect()
+      const rect = button.getBoundingClientRect()
+      return {
+        fits: card.scrollWidth <= card.clientWidth && title.right <= rect.left && rect.right <= innerWidth,
+        height: rect.height,
+      }
+    })
+    expect(bounds.fits).toBe(true)
+    expect(bounds.height).toBeGreaterThanOrEqual(44)
+    await heading.evaluate((el, text) => { el.textContent = text }, title)
+
+    await rewrite.click()
+    expect(await currentProblemId(page)).toBe(id)
+    expect(await readDraft(page)).toBe(starter)
+    await page.setViewportSize(wide)
+    await passCurrent(page)
+    await page.setViewportSize({ width, height: 812 })
+    await page.goBack()
+    await expect(cards).toHaveText(summary, { useInnerText: true })
+    await expect(page.getByTestId("done-facts")).toHaveText(facts, { useInnerText: true })
+  })
+}

@@ -2,6 +2,8 @@ import { EditorView } from "@codemirror/view"
 import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { koreanItems } from "./app/bankKo"
+import type { LearningProgress } from "./progress/learning"
 import { englishItems } from "./app/bankEn"
 import { koCards, koCardsByMark } from "./content/ko"
 import { LANG_STORAGE_KEY } from "./i18n/text"
@@ -326,6 +328,49 @@ describe("practice", () => {
     await waitFor(() => {
       expect(screen.getByTestId("mark-map")).toBeInTheDocument()
     })
+  })
+
+  it("reopens a retried mixed document fresh and credits each pass once", async () => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    for (let i = 0; i < 4; i++) {
+      await passCurrent(user)
+      await user.click(screen.getByTestId("next"))
+    }
+    const id = screen.getByTestId("practice").getAttribute("data-problem-id")
+    const items = koreanItems()
+    const item = items.find(({ problem }) => problem.id === id)!
+    expect(item.mixed).toBe(true)
+    const starter = editorView().state.doc.toString()
+    await user.click(screen.getByTestId("check"))
+    expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "retry")
+    await passCurrent(user)
+    await user.click(screen.getByTestId("next"))
+
+    const cards = screen.getByTestId("done-cards").textContent
+    const facts = screen.getByTestId("done-facts").textContent
+    const learning = (): LearningProgress => JSON.parse(localStorage.getItem("nabimd.learning.v1")!)
+    const initial = learning()
+    for (const round of [1, 2]) {
+      await user.click(screen.getByRole("button", { name: item.problem.title + " 다시 쓰기" }))
+      expect(await screen.findByTestId("practice")).toHaveAttribute("data-problem-id", id)
+      expect(editorView().state.doc.toString()).toBe(starter)
+      expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "idle")
+      await passCurrent(user)
+      const current = learning()
+      for (const mark of item.marks) {
+        expect(current.ko.marks[mark]!.passes).toBe(initial.ko.marks[mark]!.passes + round)
+      }
+      expect(current.collection!.docs).toEqual(initial.collection!.docs)
+      if (round === 1) {
+        act(() => window.history.back())
+        expect((await screen.findByTestId("done-cards")).textContent).toBe(cards)
+        expect(screen.getByTestId("done-facts").textContent).toBe(facts)
+      }
+    }
+    await user.click(screen.getByTestId("next"))
+    const nextId = screen.getByTestId("practice").getAttribute("data-problem-id")
+    expect(items.find(({ problem }) => problem.id === nextId)?.marks).toEqual([item.marks[0]])
   })
 
   it("keeps the completed five on Forward after starting another set with Back", async () => {
