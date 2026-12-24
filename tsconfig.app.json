@@ -21,6 +21,7 @@
   "exclude": [
     "src/worker.test.ts",
     "src/feedbackRetry.test.ts",
+    "src/signatureLifecycle.test.ts",
     "src/test/workerEnv.ts",
     "src/signatures/carvedLines.test.ts",
     "src/usage/reportUsage.test.ts"

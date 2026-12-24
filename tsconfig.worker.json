@@ -17,6 +17,7 @@
     "worker/**/*.ts",
     "src/worker.test.ts",
     "src/feedbackRetry.test.ts",
+    "src/signatureLifecycle.test.ts",
     "worker-configuration.d.ts"
   ]
 }
