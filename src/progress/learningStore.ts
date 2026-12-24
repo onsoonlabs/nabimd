@@ -12,6 +12,7 @@ import {
 
 /** localStorage key of the learner's progress (plan §4.5). No account. */
 export const LEARNING_STORAGE_KEY = "nabimd.learning.v1"
+export const RUN_STORAGE_KEY = "nabimd.run.v1"
 
 /**
  * The retired drill kept its progress in sessionStorage under these keys.
@@ -49,7 +50,10 @@ export function resolveLearningStorage(): KeyValueStorage {
       storage.removeItem(probe)
     } catch {
       // A full store may still have readable progress and allow deletion.
-      if (storage.getItem(LEARNING_STORAGE_KEY) === null) return createMemoryStorage()
+      if (
+        storage.getItem(LEARNING_STORAGE_KEY) === null &&
+        storage.getItem(RUN_STORAGE_KEY) === null
+      ) return createMemoryStorage()
       return {
         temporary: true,
         getItem: (key) => storage.getItem(key),
@@ -131,10 +135,19 @@ export function saveLearning(storage: KeyValueStorage, learning: StoredLearning)
 }
 
 export function clearLearning(storage: KeyValueStorage) {
+  return removeAndVerify(storage, LEARNING_STORAGE_KEY)
+}
+
+export function removeAndVerify(storage: KeyValueStorage, key: string): boolean {
   try {
-    storage.removeItem(LEARNING_STORAGE_KEY)
+    storage.removeItem(key)
   } catch {
-    // Nothing was stored.
+    // A retry may target a key that is already gone.
+  }
+  try {
+    return storage.getItem(key) === null
+  } catch {
+    return false
   }
 }
 

@@ -53,6 +53,30 @@ function sharesMark(item: PracticeItem, marks: readonly MarkId[]): boolean {
   return item.marks.some((mark) => marks.includes(mark))
 }
 
+/** Prefer unseen sheets within the best eligible group, then the oldest skip. */
+export function pickMixed(
+  items: readonly PracticeItem[],
+  preceding: readonly PracticeItem[],
+  progress: LangProgress,
+  { avoidIds, skippedIds = [] }: { avoidIds: readonly string[]; skippedIds?: readonly string[] },
+  random: Random = Math.random,
+): PracticeItem | undefined {
+  const mixed = items.filter((item) => item.mixed && !avoidIds.includes(item.problem.id))
+  const last = preceding.at(-1)
+  const apart = last ? mixed.filter((item) => !sharesMark(item, last.marks)) : mixed
+  const met = new Set(preceding.flatMap((entry) => entry.marks))
+  const known = apart.filter((item) =>
+    item.marks.every((mark) => met.has(mark) || markState(progress, mark) !== "new"),
+  )
+  const candidates = known.length > 0 ? known : apart.length > 0 ? apart : mixed
+  const unseen = candidates.filter((item) => !skippedIds.includes(item.problem.id))
+  if (unseen.length) return pickPreferringFresh(unseen, new Set(progress.recentIds), random)
+  for (const id of skippedIds) {
+    const skipped = candidates.find((item) => item.problem.id === id)
+    if (skipped) return skipped
+  }
+}
+
 /**
  * Today's five. Marks the learner has not tried come first, in
  * `INTRO_ORDER`, then the ones with the fewest passes; neighbouring
@@ -69,7 +93,7 @@ export function pickTodayFive(
   random: Random = Math.random,
 ): PracticeItem[] {
   const singles = items.filter((item) => !item.mixed)
-  const mixed = items.filter((item) => item.mixed)
+  const hasMixed = items.some((item) => item.mixed)
   const recent = new Set(progress.recentIds)
 
   const ranked = [...new Set(singles.map((item) => item.marks[0]))]
@@ -89,7 +113,7 @@ export function pickTodayFive(
     )
     .map(({ mark }) => mark)
 
-  const singleSlots = mixed.length > 0 && singles.length > 0 ? RUN_SIZE - 1 : RUN_SIZE
+  const singleSlots = hasMixed && singles.length > 0 ? RUN_SIZE - 1 : RUN_SIZE
   const run: PracticeItem[] = []
   const used = new Set<string>()
   const queue = [...ranked]
@@ -115,20 +139,8 @@ export function pickTodayFive(
     run.push(choice)
   }
 
-  if (mixed.length > 0 && run.length < RUN_SIZE) {
-    const last = run.at(-1)
-    const apart = last ? mixed.filter((item) => !sharesMark(item, last.marks)) : mixed
-    // A mark first seen in the closing document would be met without its
-    // own page, so prefer documents made only of marks already practised.
-    const met = new Set<MarkId>(run.flatMap((entry) => entry.marks))
-    const known = apart.filter((item) =>
-      item.marks.every((mark) => met.has(mark) || markState(progress, mark) !== "new"),
-    )
-    const choice = pickPreferringFresh(
-      known.length > 0 ? known : apart.length > 0 ? apart : mixed,
-      recent,
-      random,
-    )
+  if (hasMixed && run.length < RUN_SIZE) {
+    const choice = pickMixed(items, run, progress, { avoidIds: [] }, random)
     if (choice) run.push(choice)
   }
 

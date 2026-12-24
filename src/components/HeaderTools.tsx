@@ -27,20 +27,19 @@ export function SoundToggle() {
 
 /**
  * Settings holds one thing: clearing progress, behind one confirmation
- * (plan §4.5). The map empties as soon as it is confirmed.
+ * (plan §4.5).
  */
-export function SettingsMenu({ onClearProgress }: { onClearProgress: () => void }) {
+export function SettingsMenu({ onClearProgress }: { onClearProgress: () => boolean }) {
   const { t } = useText()
   const panelId = useId()
   const [open, setOpen] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const [cleared, setCleared] = useState(false)
+  const [step, setStep] = useState<"idle" | "confirm" | "failed" | "cleared">("idle")
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
 
   const close = (returnFocus: boolean) => {
     setOpen(false)
-    setConfirming(false)
+    setStep("idle")
     if (returnFocus) buttonRef.current?.focus()
   }
 
@@ -69,7 +68,6 @@ export function SettingsMenu({ onClearProgress }: { onClearProgress: () => void 
         className="rd-tool"
         data-testid="settings"
         onClick={() => {
-          setCleared(false)
           if (open) close(false)
           else setOpen(true)
         }}
@@ -82,29 +80,28 @@ export function SettingsMenu({ onClearProgress }: { onClearProgress: () => void 
       {open ? (
         <div className="rd-settings__panel" id={panelId}>
           <p className="rd-settings__note">{t("book.local")}</p>
-          {cleared ? (
+          {step === "cleared" ? (
             <p aria-live="polite" className="rd-settings__note">
               {t("settings.cleared")}
             </p>
-          ) : confirming ? (
+          ) : step !== "idle" ? (
             <>
               <p className="rd-settings__note">{t("settings.clearConfirm")}</p>
+              {step === "failed" && (
+                <p className="rd-settings__note" role="alert">{t("settings.clearFailed")}</p>
+              )}
               <div className="rd-settings__row">
                 <button
                   className="rd-btn rd-btn--primary"
                   data-testid="clear-progress-confirm"
-                  onClick={() => {
-                    onClearProgress()
-                    setConfirming(false)
-                    setCleared(true)
-                  }}
+                  onClick={() => setStep(onClearProgress() ? "cleared" : "failed")}
                   type="button"
                 >
                   {t("settings.clearYes")}
                 </button>
                 <button
                   className="rd-btn rd-btn--ghost"
-                  onClick={() => setConfirming(false)}
+                  onClick={() => setStep("idle")}
                   type="button"
                 >
                   {t("settings.clearNo")}
@@ -115,7 +112,7 @@ export function SettingsMenu({ onClearProgress }: { onClearProgress: () => void 
             <button
               className="rd-btn rd-btn--ghost"
               data-testid="clear-progress"
-              onClick={() => setConfirming(true)}
+              onClick={() => setStep("confirm")}
               type="button"
             >
               {t("settings.clear")}

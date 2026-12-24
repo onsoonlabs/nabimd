@@ -5,7 +5,7 @@ import type { MarkId } from "./marks"
 import type { PracticeItem } from "./practiceItem"
 import { englishItems } from "./bankEn"
 import { koreanItems } from "./bankKo"
-import { pickForMark, pickTodayFive, RUN_SIZE } from "./selection"
+import { pickForMark, pickMixed, pickTodayFive, RUN_SIZE } from "./selection"
 
 function item(id: string, marks: MarkId[]): PracticeItem {
   return {
@@ -46,6 +46,11 @@ function triedAll(except: MarkId[] = []): LangProgress {
 }
 
 describe("pickTodayFive", () => {
+  it("keeps the original draw for a fixed seed", () => {
+    expect(pickTodayFive(bank, emptyLangProgress(), seeded(1)).map((entry) => entry.problem.id))
+      .toEqual(["heading-2", "bold-1", "italic-1", "blockquote-1", "mixed-heading-list"])
+  })
+
   it.each([1, 2, 3, 4, 5, 6, 7, 8])(
     "keeps the bundle rules for seed %i",
     (seed) => {
@@ -127,6 +132,36 @@ describe("pickTodayFive", () => {
 
   it("returns nothing for an empty bank", () => {
     expect(pickTodayFive([], emptyLangProgress())).toEqual([])
+  })
+})
+
+describe("pickMixed", () => {
+  const preceding = [item("title", ["heading"]), item("last", ["italic"])]
+  const overlap = item("overlap", ["heading", "italic"])
+  const unknown = item("unknown", ["heading", "image"])
+  const recent = item("recent", ["heading", "bold"])
+  const fresh = item("fresh", ["heading", "link"])
+  const items = [...preceding, overlap, unknown, recent, fresh]
+  const progress = { ...triedAll(["heading"]), recentIds: ["recent"] }
+
+  function pick(avoidIds: string[], skippedIds: string[] = []) {
+    return pickMixed(items, preceding, progress, { avoidIds, skippedIds }, () => 0)
+  }
+
+  it("prefers separation, then marks from the bundle or progress, then freshness", () => {
+    expect(pick([])).toBe(fresh)
+    expect(pick(["fresh"])).toBe(recent)
+    expect(pick(["fresh", "recent"])).toBe(unknown)
+    expect(pick(["fresh", "recent", "unknown"])).toBe(overlap)
+  })
+
+  it("never returns a single or an excluded sheet", () => {
+    expect(pick(["fresh", "recent", "unknown", "overlap"])).toBeUndefined()
+  })
+
+  it("reuses skipped known sheets before introducing new marks", () => {
+    expect(pick(["fresh"], ["recent"])).toBe(recent)
+    expect(pick([], ["fresh"])).toBe(recent)
   })
 })
 

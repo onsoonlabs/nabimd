@@ -2,10 +2,9 @@ import type { PracticeItem } from "../app/practiceItem"
 import { RUN_SIZE } from "../app/selection"
 import type { Lang } from "../i18n/text"
 import { localDay } from "./collection"
-import type { resolveLearningStorage } from "./learningStore"
+import { removeAndVerify, type resolveLearningStorage, RUN_STORAGE_KEY as key } from "./learningStore"
 
 type Store = ReturnType<typeof resolveLearningStorage>
-const key = "nabimd.run.v1"
 
 type Run = {
   day: string
@@ -60,12 +59,9 @@ export function createRunStore(storage: Store) {
   }
 
   function clear() {
+    if (!removeAndVerify(storage, key)) return false
     base = undefined
-    try {
-      storage.removeItem(key)
-    } catch {
-      // Storage can become unavailable while practising.
-    }
+    return true
   }
 
   function isCurrent(run: Run) {

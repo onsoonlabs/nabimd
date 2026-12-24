@@ -2,6 +2,7 @@ import { EditorView } from "@codemirror/view"
 import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { englishItems } from "./app/bankEn"
 import { koCards, koCardsByMark } from "./content/ko"
 import { LANG_STORAGE_KEY } from "./i18n/text"
 import { reportUsage } from "./usage/reportUsage"
@@ -94,6 +95,41 @@ describe("home", () => {
 })
 
 describe("practice", () => {
+  it("rotates the English closing sheet through known marks before repeating", async () => {
+    const user = userEvent.setup()
+    window.localStorage.setItem(LANG_STORAGE_KEY, "en")
+    await renderReady("/")
+    await user.click(await screen.findByTestId("start-run"))
+    await screen.findByTestId("rd-editor")
+    const items = englishItems()
+    const current = () => items.find((item) =>
+      item.problem.id === screen.getByTestId("practice").getAttribute("data-problem-id"),
+    )!
+    const met = new Set<string>()
+    for (let i = 0; i < 4; i++) {
+      const sheet = current()
+      met.add(sheet.marks[0])
+      replaceDraft(sheet.problem.target)
+      await user.click(screen.getByTestId("check"))
+      await user.click(await screen.findByTestId("next"))
+    }
+    const eligible = items.filter((item) =>
+      item.mixed && !item.marks.includes("italic") && item.marks.every((mark) => met.has(mark)),
+    )
+    const ids = eligible.map((item) => item.problem.id)
+    const seen = new Set<string>()
+    const first = current().problem.id
+    for (let i = 0; i < ids.length + 2; i++) {
+      if (i > 0) await user.click(screen.getByTestId("another"))
+      const sheet = current()
+      expect(ids).toContain(sheet.problem.id)
+      if (i < ids.length) expect(seen.has(sheet.problem.id)).toBe(false)
+      if (i === ids.length) expect(sheet.problem.id).toBe(first)
+      seen.add(sheet.problem.id)
+    }
+    expect(seen.size).toBe(ids.length)
+  })
+
   it("starts today's five from home and counts the documents", async () => {
     const user = userEvent.setup()
     await renderReady("/")
@@ -351,6 +387,70 @@ describe("practice", () => {
 })
 
 describe("progress and consent", () => {
+  it.each([
+    { learningFails: true, runFails: true },
+    { learningFails: true, runFails: false },
+    { learningFails: false, runFails: true },
+  ])("reports only a verified clear and allows retry: %o", async ({ learningFails, runFails }) => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    await waitFor(editorView)
+    await passCurrent(user)
+    const learningKey = "nabimd.learning.v1"
+    const runKey = "nabimd.run.v1"
+    const learning = localStorage.getItem(learningKey)
+    const run = localStorage.getItem(runKey)
+    const remove = localStorage.removeItem.bind(localStorage)
+    const spy = vi.spyOn(localStorage, "removeItem").mockImplementation((key) => {
+      if (learningFails && (key === learningKey || runFails)) throw new Error("blocked")
+      if (key === runKey && runFails) return
+      remove(key)
+    })
+    try {
+      await user.click(screen.getByTestId("settings"))
+      await user.click(screen.getByTestId("clear-progress"))
+      await user.click(screen.getByTestId("clear-progress-confirm"))
+    } finally {
+      spy.mockRestore()
+    }
+    expect(screen.queryByText("진도를 지웠다.")).not.toBeInTheDocument()
+    expect(screen.getByRole("alert")).toHaveTextContent("진도를 다 지우지 못했다.")
+    expect(localStorage.getItem(learningKey)).toBe(learningFails ? learning : null)
+    expect(localStorage.getItem(runKey)).toBe(runFails ? run : null)
+    if (runFails) {
+      expect(screen.getByTestId("next")).toBeEnabled()
+    } else {
+      expect(screen.getByTestId("mark-map").querySelector('[data-state="tried"]')).toBeTruthy()
+    }
+
+    await user.click(screen.getByTestId("clear-progress-confirm"))
+    expect(screen.getByText("진도를 지웠다.")).toBeInTheDocument()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(screen.getByTestId("mark-map").querySelector('[data-state="tried"]')).toBeNull()
+    expect(localStorage.getItem(learningKey)).toBeNull()
+    expect(localStorage.getItem(runKey)).toBeNull()
+  })
+
+  it("still checks a remaining run after reload when removal is blocked", async () => {
+    const user = userEvent.setup()
+    localStorage.setItem("nabimd.run.v1", "{}")
+    const spy = vi.spyOn(localStorage, "removeItem").mockImplementation(() => {
+      throw new Error("blocked")
+    })
+    try {
+      await renderReady("/")
+      await user.click(screen.getByTestId("settings"))
+      await user.click(screen.getByTestId("clear-progress"))
+      await user.click(screen.getByTestId("clear-progress-confirm"))
+      expect(screen.queryByText("진도를 지웠다.")).not.toBeInTheDocument()
+      const panelId = screen.getByTestId("settings").getAttribute("aria-controls")!
+      const settings = within(document.getElementById(panelId)!)
+      expect(settings.getByRole("alert")).toHaveTextContent("진도를 다 지우지 못했다.")
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it("keeps the map across a reload and clears it from settings", async () => {
     const user = userEvent.setup()
     const grocery = listCard
