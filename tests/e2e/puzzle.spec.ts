@@ -133,6 +133,28 @@ for (const width of [390, 1366]) {
   })
 }
 
+test("undo after switching from a saved blank page keeps the memo editable", async ({ page }) => {
+  await useLanguage(page, "ko")
+  await page.goto("./practice?doc=ko-heading-moa-memo-readme")
+  const toggle = page.getByTestId("blank-page-toggle")
+  const rows = editorContent(page).locator(".puzzle-row")
+  await expect(rows).toHaveCount(3)
+  const starter = await readDraft(page)
+  await toggle.click()
+  await page.reload()
+  await expect(toggle).toHaveAttribute("aria-pressed", "true")
+  expect(await readDraft(page)).toBe("")
+
+  await toggle.click()
+  await expect(rows).toHaveCount(3)
+  await editorContent(page).focus()
+  await page.keyboard.press("ControlOrMeta+z")
+  expect(await readDraft(page)).toBe(starter)
+  await expect(rows).toHaveCount(3)
+  await page.keyboard.press("#")
+  await expect.poll(() => readDraft(page)).toBe("#" + starter)
+})
+
 test("repair only the missing or extra character on the installation line", async ({ page }) => {
   await useLanguage(page, "ko")
   const item = banks.ko.find((i) => i.problem.id === "ko-heading-moa-memo-readme")!

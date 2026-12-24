@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { defaultKeymap } from "@codemirror/commands"
+import { defaultKeymap, redo, undo } from "@codemirror/commands"
 import { searchKeymap, searchPanelOpen } from "@codemirror/search"
 import { EditorView } from "@codemirror/view"
 import userEvent from "@testing-library/user-event"
@@ -80,6 +80,37 @@ describe("MarkdownSourceEditor", () => {
 
     await waitFor(() => expect(editor).toHaveTextContent("# Rainy day"))
     expect(onChange).toHaveBeenCalledTimes(editCallCount)
+  })
+
+  it("drops both history branches on a mode switch without moving focus or replacing the editor", () => {
+    const props = { onChange: vi.fn(), onCheck: vi.fn() }
+    const { rerender } = render(<MarkdownSourceEditor {...props} value="notes" />)
+    const view = EditorView.findFromDOM(screen.getByRole("textbox"))!
+    view.dispatch({ changes: { from: 0, to: 5 } })
+    view.dispatch({ changes: { from: 0, insert: "draft" }, userEvent: "input.paste" })
+    expect(undo(view)).toBe(true)
+    expect(view.state.doc.toString()).toBe("")
+
+    const markSlots = { starterText: "Memo", guides: deriveMarkdownBlankGuides("# Memo") }
+    rerender(<MarkdownSourceEditor {...props} markSlots={markSlots} value="Memo" />)
+    expect(EditorView.findFromDOM(screen.getByRole("textbox"))).toBe(view)
+    expect(view.contentDOM).toHaveFocus()
+    expect(redo(view)).toBe(false)
+    expect(undo(view)).toBe(false)
+    expect(view.state.doc.toString()).toBe("Memo")
+  })
+
+  it("can undo and redo an external reset to the starter in the same mode", () => {
+    const markSlots = { starterText: "Memo", guides: deriveMarkdownBlankGuides("# Memo") }
+    const props = { markSlots, onChange: vi.fn(), onCheck: vi.fn() }
+    const { rerender } = render(<MarkdownSourceEditor {...props} value="#Memo" />)
+    const view = EditorView.findFromDOM(screen.getByRole("textbox"))!
+    rerender(<MarkdownSourceEditor {...props} value="Memo" />)
+    expect(view.state.doc.toString()).toBe("Memo")
+    expect(undo(view)).toBe(true)
+    expect(view.state.doc.toString()).toBe("#Memo")
+    expect(redo(view)).toBe(true)
+    expect(view.state.doc.toString()).toBe("Memo")
   })
 
   it("does not let a stale controlled echo overwrite newer local input", () => {
