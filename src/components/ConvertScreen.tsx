@@ -13,7 +13,11 @@ function Converter({ table }: { table: boolean }) {
   const [undo, save] = useState("")
   const [header, toggle] = useState(true)
   const [output, show] = useState(false)
-  const result = useMemo(() => convert(input, table, header, t), [input, table, header, t])
+  const [alignNumbers, setAlignNumbers] = useState(false)
+  const result = useMemo(
+    () => convert(input, table, header, t, alignNumbers),
+    [input, table, header, t, alignNumbers],
+  )
   const hint = t(table ? "convert.paste" : "convert.write")
   function write(value: string) {
     save("")
@@ -46,10 +50,22 @@ function Converter({ table }: { table: boolean }) {
             onChange={(e) => write(e.target.value)}
           />
           {table && (
-            <label>
-              <input type="checkbox" checked={header} onChange={() => toggle(!header)} />{" "}
-              {t("convert.header")}
-            </label>
+            <>
+              <label>
+                <input type="checkbox" checked={header} onChange={() => toggle(!header)} />{" "}
+                {t("convert.header")}
+              </label>
+              <div>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={alignNumbers}
+                    onChange={(e) => setAlignNumbers(e.target.checked)}
+                  />{" "}
+                  {t("convert.alignNumbers")}
+                </label>
+              </div>
+            </>
           )}
           <div className="actions">
             <button

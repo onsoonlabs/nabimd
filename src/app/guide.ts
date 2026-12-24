@@ -86,6 +86,7 @@ export function guideEntry(lang: Lang, mark: MarkId) {
     related,
     title: name + "(" + symbols[mark] + ") — " + t("nav.guide") + " · Nabi Markdown",
     role: t(`role.${mark}`),
+    alignment: mark === "table" ? t("guide.tableAlignment") : undefined,
     source: t(`source.${mark}`),
     particle: lang === "ko" && (mark === "bold" || mark === "italic") ? particleTip(mark) : undefined,
     mistake: t(`mistake.${mark}`),

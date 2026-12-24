@@ -154,3 +154,13 @@ test("no critical accessibility issues across the new screens", async ({ page })
     ).toEqual([])
   }
 })
+
+test("converter right-aligns numeric preview cells", async ({ page }) => {
+  await page.goto("./convert")
+  await page.getByRole("textbox").fill("항목\t금액\n사과\t1,200")
+  const amount = page.getByRole("cell", { name: "1,200" })
+  await expect(amount).toHaveCSS("text-align", "left")
+  await page.getByRole("checkbox", { name: "숫자 열은 오른쪽 맞춤" }).check()
+  await expect(amount).toHaveCSS("text-align", "right")
+  await expect(page.getByRole("cell", { name: "사과" })).toHaveCSS("text-align", "left")
+})

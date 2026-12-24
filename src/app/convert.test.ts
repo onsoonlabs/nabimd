@@ -144,3 +144,32 @@ it.each([
     { type: "text", value: suffix },
   ])
 })
+
+it("aligns only numeric data, preserving quoted values, empty columns and short rows", () => {
+  const input = 'Item\tEmpty\tPrice\nA\t\t"1,200"\nB\t\t\nC'
+  const source = "| Item | Empty | Price |\n| --- | --- | --- |\n| A |  | 1,200 |\n| B |  |  |\n| C |  |  |"
+  expect(tableSource(input, true, t).source).toBe(source)
+  expect(tableSource(input, true, t, false).source).toBe(source)
+  expect(tableSource(input, true, t, true)).toEqual({
+    source: source.replace("--- |\n", "---: |\n"),
+    padded: true,
+  })
+})
+
+it("counts the first row only without a header", () => {
+  expect(tableSource("12", true, t, true).source).toBe("| 12 |\n| --- |")
+  expect(tableSource("12", false, t, true).source).toBe("| Column 1 |\n| ---: |\n| 12 |")
+  expect(tableSource("Qty\n12", false, t, true)).toEqual(tableSource("Qty\n12", false, t))
+})
+
+it.each(["1,200", "-3.5", "45%", "₩1,000", "$20", "0", "0.5"])("recognizes %s", (value) => {
+  expect(tableSource("N\n" + value, true, t, true).source).toBe("| N |\n| ---: |\n| " + value + " |")
+})
+
+it.each(["2026-12-25", "010-1234-5678", "2kg", "1,20", "12,34,567", "007", "01012345678"])(
+  "keeps a mixed column containing %s unchanged",
+  (value) => {
+    const input = "N\n12\n" + value
+    expect(tableSource(input, true, t, true)).toEqual(tableSource(input, true, t))
+  },
+)

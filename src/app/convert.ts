@@ -32,7 +32,11 @@ function tableCell(cell: string) {
     .replace(/^ +| +$/g, (s) => "&#32;".repeat(s.length))
 }
 
-export function tableSource(input: string, header: boolean, t: Translate) {
+const numberCell = /^-?(?![₩$].*%)[₩$]?(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d+)?%?$/
+
+export function tableSource(input: string, header: boolean, t: Translate, alignNumbers = false) {
+  // Unset until the first nonempty data cell. A nonnumber rules out the column.
+  const numeric: boolean[] = []
   const lines = input.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n")
   const rows: string[][] = []
   let width = 0
@@ -44,6 +48,9 @@ export function tableSource(input: string, header: boolean, t: Translate) {
         throw new ConversionError(t("convert.cell", { row: rows.length + 1, col: row.length + 1 }))
       }
       const cell = quoted === raw ? raw.slice(1, -1).replaceAll('""', '"') : raw
+      if (alignNumbers && (!header || rows.length > 0) && cell && numeric[row.length] !== false) {
+        numeric[row.length] = numberCell.test(cell)
+      }
       row.push(tableCell(cell))
     }
     rows.push(row)
@@ -57,7 +64,7 @@ export function tableSource(input: string, header: boolean, t: Translate) {
   rows.splice(
     1,
     0,
-    cols.map(() => "---"),
+    cols.map((i) => (numeric[i] ? "---:" : "---")),
   )
   const source = rows
     .map((row) => "| " + cols.map((i) => row[i] ?? "").join(" | ") + " |")
@@ -182,11 +189,11 @@ export function formatted(source: string, t: Translate) {
   return { plain: render(root, false), html: render(root, true) }
 }
 
-export function convert(input: string, table: boolean, header: boolean, t: Translate) {
+export function convert(input: string, table: boolean, header: boolean, t: Translate, alignNumbers = false) {
   if (input.length > 100000) return { error: t("convert.limit") }
   if (!input) return { source: "", plain: "", html: "", padded: false }
   try {
-    if (table) return { ...tableSource(input, header, t), plain: "", html: "" }
+    if (table) return { ...tableSource(input, header, t, alignNumbers), plain: "", html: "" }
     return { ...formatted(input, t), source: input, padded: false }
   } catch (error) {
     return { error: error instanceof ConversionError ? error.message : t("convert.invalid") }
