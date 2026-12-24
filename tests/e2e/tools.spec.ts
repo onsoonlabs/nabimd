@@ -38,6 +38,24 @@ test("test results stay local, retries rotate, and the deadline beats a late sub
   await expect(page).toHaveURL(/practice\?mark=heading$/)
 })
 
+test("quiz questions and results are accessible and fit at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.goto("./test")
+  await page.getByRole("button", { name: "테스트 시작" }).click()
+  for (const phase of ["quiz", "score"]) {
+    await page.locator("main." + phase).waitFor()
+    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()
+    expect(result.violations.map((v) => v.id), phase).toEqual([])
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      phase,
+    ).toBe(0)
+    if (phase === "quiz") {
+      for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "모르겠음" }).click()
+    }
+  }
+})
+
 test("holding Enter advances only one quiz question per press", async ({ page }) => {
   await page.goto("./test")
   await page.getByRole("button", { name: "테스트 시작" }).click()
