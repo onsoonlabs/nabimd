@@ -28,6 +28,9 @@ import { matchedMarkerCount, type MarkdownBlankGuideSource } from "./markdownBla
 export type MarkSlot = {
   /** Position in the problem's guide list; stable while the draft changes. */
   id: number
+  line: number
+  /** One-based within this line, omitted when there is only one group. */
+  group?: number
   from: number
   to: number
   markers: string
@@ -106,10 +109,12 @@ export function alignMarkSlots(doc: string, source: MarkdownBlankGuideSource): M
       new Set(lineGuides.map((guide) => guide.column)),
     )
     if (!columns) return null
-    for (const guide of lineGuides) {
+    for (const [index, guide] of lineGuides.entries()) {
       const previous = columns[guide.column - 1]
       slots.push({
         id: guide.id,
+        line: lineIndex + 1,
+        group: lineGuides.length > 1 ? index + 1 : undefined,
         from: docStart + (previous === undefined ? 0 : previous + 1),
         to: docStart + (columns[guide.column] ?? docLine.length),
         markers: guide.markers,
@@ -479,7 +484,8 @@ export function puzzleCursor(view: EditorView) {
   const slot = state.slots[slotAt(state.slots, head)]
   if (!slot?.expected) return null
   return {
-    line: view.state.doc.lineAt(head).number,
+    line: slot.line,
+    group: slot.group,
     index: slot.id,
     position: Math.min(head - slot.from + 1, slot.expected.length),
     count: slot.expected.length,

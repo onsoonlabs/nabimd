@@ -1,8 +1,10 @@
+import { EditorView } from "@codemirror/view"
 import { describe, expect, it } from "vitest"
 import { derivePlaintextStarter } from "../content/plaintextStarter"
 import { puzzleKeys, repair } from "../editor/puzzle"
-import { alignMarkSlots } from "../editor/markSlots"
+import { alignMarkSlots, markSlots, puzzleCursor } from "../editor/markSlots"
 import { evaluateProblem } from "../engine/evaluateProblem"
+import { describePuzzlePlace, translator } from "../i18n/text"
 import { englishItems } from "./bankEn"
 import { koreanItems } from "./bankKo"
 import { blankSourceForItem, marksInBlank } from "./focusSlots"
@@ -27,6 +29,28 @@ describe("fill mode for one document", () => {
   it("keeps a blank that holds this mark and another together", () => {
     expect([...marksInBlank("-**")].sort()).toEqual(["bold", "unordered-list"])
     expect([...marksInBlank("-[][")].sort()).toEqual(["link", "task-list"])
+  })
+
+  it("distinguishes adjacent groups in every document's spoken positions", () => {
+    for (const item of [...koreanItems(), ...englishItems()]) {
+      const source = blankSourceForItem(item)
+      const t = translator(item.problem.locale ?? "en")
+      const view = new EditorView({
+        doc: source.starterText,
+        extensions: [markSlots(source, () => false)],
+      })
+      try {
+        let previous = ""
+        for (const { from } of source.guides) {
+          view.dispatch({ selection: { anchor: from } })
+          const place = describePuzzlePlace(puzzleCursor(view)!, t)
+          expect(place, item.problem.id).not.toBe(previous)
+          previous = place
+        }
+      } finally {
+        view.destroy()
+      }
+    }
   })
 
   it("rebuilds every goal one keypad character at a time with an actionable hint", () => {

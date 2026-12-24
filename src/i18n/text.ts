@@ -84,6 +84,23 @@ export function storeLang(lang: Lang): void {
   }
 }
 
+type PuzzleLocation = { line: number; group?: number }
+
+export function describePuzzleGroup({ line, group }: PuzzleLocation, t: Translate): string {
+  return group === undefined ? t("verdict.lineOne", { line }) : t("puzzle.group", { line, group })
+}
+
+export function describePuzzlePlace(
+  cursor: PuzzleLocation & { count: number; position: number },
+  t: Translate,
+): string {
+  return t("puzzle.place", {
+    where: describePuzzleGroup(cursor, t),
+    count: cursor.count,
+    position: cursor.position,
+  })
+}
+
 export function describeLocation(
   location: DiagnosticLocation,
   t: Translate,

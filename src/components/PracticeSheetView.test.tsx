@@ -31,6 +31,59 @@ async function openSheet(lang = "ko", doc?: string) {
   }
 }
 
+it("announces each group on the same line without numbering a lone group", async () => {
+  await openSheet("ko", "ko-mixed-camping-groceries")
+  const place = document.querySelector(".puzzle-feedback .visually-hidden[aria-live]")!
+  expect(place.textContent).toBe("3번째 줄, 2칸 중 1번째")
+  const next = screen.getByRole("button", { name: "다음 칸" })
+  fireEvent.click(next)
+  expect(place.textContent).toBe("4번째 줄, 1번째 묶음, 4칸 중 1번째")
+  fireEvent.click(next)
+  expect(place.textContent).toBe("4번째 줄, 2번째 묶음, 2칸 중 1번째")
+})
+
+it("announces only the currently highlighted key, including keypad switches", async () => {
+  const { click, view } = await openSheet("ko", "ko-mixed-training-signup")
+  const feedback = document.querySelector(".puzzle-feedback")!
+  const place = feedback.querySelector(".visually-hidden[aria-live]")!
+  function needed(name: string) {
+    const key = document.querySelector<HTMLElement>("[data-needed]")!
+    expect(key).toHaveAccessibleDescription(/필요한 키/)
+    expect(place).toHaveTextContent("필요한 키 " + name)
+    expect(feedback.textContent?.match(/필요한 키/g)).toHaveLength(1)
+    return key
+  }
+  expect(feedback).not.toHaveTextContent("필요한 키")
+  await click("check")
+  expect(feedback.querySelectorAll("[aria-live]")).toHaveLength(2)
+  fireEvent.click(needed("숫자판으로 전환"))
+  fireEvent.click(needed("1"))
+  fireEvent.click(needed("마침표"))
+  fireEvent.click(needed("공백"))
+  fireEvent.click(needed("기호판으로 전환"))
+  needed("여는 대괄호")
+  fireEvent.click(screen.getByRole("button", { name: "다음 칸" }))
+  needed("닫는 대괄호")
+  act(() => view.dispatch(view.state.replaceSelection("*")))
+  needed("앞 글자 지우기")
+  await click("hint")
+  expect(document.querySelector("[data-needed]")).toBeNull()
+  expect(feedback).not.toHaveTextContent("필요한 키")
+})
+
+it("names jump buttons by visible number, line, group and fill state", async () => {
+  const { view } = await openSheet("en", "l1-emphasis-important-note")
+  fireEvent.click(screen.getByRole("button", { name: "Full document" }))
+  const buttons = document.querySelectorAll(".puzzle-jump button")
+  expect(buttons[0]).toHaveAccessibleName("1, Line 1, group 1, empty")
+  act(() => view.dispatch(view.state.replaceSelection("*")))
+  expect(buttons[0]).toHaveAccessibleName("1, Line 1, group 1, partly filled")
+  act(() => view.dispatch(view.state.replaceSelection("*")))
+  expect(buttons[0]).toHaveAccessibleName("1, Line 1, group 1, filled")
+  expect(buttons[1]).toHaveAccessibleName("2, Line 1, group 2, empty")
+  expect(buttons[0]?.textContent).toBe("1")
+})
+
 it("keeps the fill text and slots editable after undo from a saved blank page", async () => {
   localStorage.setItem(LEARNING_STORAGE_KEY, JSON.stringify({ ...emptyProgress(), blankPage: true }))
   const { view, click } = await openSheet("ko", "ko-heading-moa-memo-readme")
