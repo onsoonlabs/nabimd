@@ -43,6 +43,26 @@ it("keeps the id on retry and shows the line only after a 201", async () => {
   expect(result.current.lines).toEqual([{ ...line, id, createdAt: expect.any(Number), mine: true }])
 })
 
+it("keeps the last sent id through local rejection but changes it for a new line", async () => {
+  const { fetch } = stubWorker()
+  const { result } = renderHook(useCarvedLines)
+  const send = fetch.getMockImplementation()!
+  fetch.mockImplementationOnce(async (url, init) => {
+    await send(url, init)
+    throw new Error("response lost")
+  })
+  await act(async () => {
+    expect(await result.current.carve("jw", " hello ", "")).toBe("error")
+    expect(await result.current.carve("JW", "visit nabi.com", "")).toBe("contact")
+    expect(await result.current.carve("JW", "hello", "")).toBe("carved")
+    expect(await result.current.carve("JW", "another", "")).toBe("carved")
+  })
+  const ids = fetch.mock.calls.slice(1).map(([, init]) => JSON.parse(init.body as string).id)
+  expect(ids).toHaveLength(3)
+  expect(ids[1]).toBe(ids[0])
+  expect(ids[2]).not.toBe(ids[0])
+})
+
 it.each([
   ["initials", { initials: "ABCD" }],
   ["message", { message: "" }],

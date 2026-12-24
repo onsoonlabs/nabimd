@@ -85,6 +85,9 @@ export function AppHeader({
             const next = lang === "ko" ? "en" : "ko"
             setLang(next)
             if (route.name === "guide") navigate({ ...route, lang: next })
+            if (route.name === "practice" && route.lang) {
+              navigate({ ...route, lang: next }, { replace: true })
+            }
             setOpen(false)
           }}
         >

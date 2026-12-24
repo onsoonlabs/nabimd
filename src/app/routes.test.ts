@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest"
-import { parseRoute, routeHref } from "./routes"
+import { currentRoute, navigate, parseRoute, routeHref } from "./routes"
 
 describe("routes", () => {
+  it("keeps a guide language on its practice entry only, outside the URL", () => {
+    const route = { name: "practice", mark: "task-list", lang: "ko" } as const
+    navigate(route)
+    expect(location.pathname + location.search).toBe("/practice?mark=task-list")
+    expect(currentRoute()).toEqual(route)
+    navigate({ name: "practice", mark: "task-list" })
+    expect(currentRoute()).toEqual({ name: "practice", mark: "task-list" })
+  })
+
   it.each([
     ["/nabimd/", "", { name: "home" }],
     ["/nabimd/practice", "", { name: "practice" }],

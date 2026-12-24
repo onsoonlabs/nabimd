@@ -93,6 +93,28 @@ test("home starts with the tapped mark and dialogs preserve the cursor and draft
   expect(await readDraft(page)).toMatch(/^# 모아 메모/)
 })
 
+test("a restored Korean guide opens Korean tasks across reload and history", async ({ page }) => {
+  await page.goto("./guide/task-list")
+  await page.getByTestId("lang-toggle").click()
+  await expect(page).toHaveURL(/\/en\/guide\/task-list\/?$/)
+  await page.goBack()
+  const practice = page.getByRole("link", { name: "이 기호 연습" })
+  await practice.click()
+  const expectTask = async () => {
+    await expect(page).toHaveURL(/\/practice\?mark=task-list$/)
+    await expect(page.locator("html")).toHaveAttribute("lang", "ko")
+    await expect(page.getByTestId("practice")).toHaveAttribute("data-problem-id", /^ko-task-list-/)
+    expect(await page.evaluate(() => localStorage.getItem("onsoon-lang"))).toBe("en")
+  }
+  await expectTask()
+  await page.reload()
+  await expectTask()
+  await page.goBack()
+  await expect(practice).toBeVisible()
+  await page.goForward()
+  await expectTask()
+})
+
 test("converter input and guide searches never appear in requests, storage or errors", async ({
   page,
 }) => {

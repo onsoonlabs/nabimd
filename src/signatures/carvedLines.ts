@@ -146,14 +146,14 @@ export function useCarvedLines() {
   const carve = useCallback(
     async (initials: string, message: string, website: string): Promise<CarveOutcome> => {
       const tidy = { initials: tidyInitials(initials), message: tidySignatureText(message) }
+      const problem = signatureProblem(tidy.initials, tidy.message)
+      if (problem) return problem
       lastSubmission.current = submissionId(
         lastSubmission.current,
         JSON.stringify(tidy),
         () => crypto.randomUUID(),
       )
       const line = { id: lastSubmission.current.id, ...tidy }
-      const problem = signatureProblem(line.initials, line.message)
-      if (problem) return problem
       const outcome = await sendCarving(line, website)
       if (outcome === "carved") {
         const kept = { ...line, createdAt: Math.floor(Date.now() / 1_000) }

@@ -18,7 +18,7 @@ import { navigate, type Route } from "./routes"
 import { pickForMark, pickMixed, pickTodayFive } from "./selection"
 import type { BankState } from "./useBank"
 
-export function usePracticeSession(route: Route, bank: BankState, lang: Lang) {
+export function usePracticeSession(route: Route, bank: BankState, lang: Lang, savedLang: Lang) {
   const opening = useRef<string | undefined>(undefined)
   const credited = useRef<{ sheet: string; change: LearningChange }>(undefined)
   const [reward, setReward] = useState<{ sheet: string; from: number }>()
@@ -78,18 +78,19 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang) {
     return learningCleared && runCleared
   }, [learningStore, resetRun, runStore])
 
-  const previousLang = useRef(lang)
+  // A guide or its single sheet can temporarily use another language.
+  const previousLang = useRef(savedLang)
   useEffect(() => {
-    if (previousLang.current === lang) return
-    previousLang.current = lang
+    if (previousLang.current === savedLang) return
+    previousLang.current = savedLang
     runStore.clear()
     setRun(null)
     setCompleted(null)
-  }, [lang, runStore])
+  }, [savedLang, runStore])
 
   useEffect(() => {
-    setRunSaveFailed(run?.lang === lang && runStore.save(run) === "failed")
-  }, [lang, run, runStore])
+    setRunSaveFailed(run?.lang === savedLang && runStore.save(run) === "failed")
+  }, [savedLang, run, runStore])
 
   // Opens what the practice address asks for once the bank is ready: a new
   // today's five, or one document for a mark or a linked id.
