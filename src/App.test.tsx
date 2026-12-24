@@ -1,4 +1,5 @@
 import { EditorView } from "@codemirror/view"
+import { StrictMode } from "react"
 import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -561,6 +562,90 @@ describe("progress and consent", () => {
 })
 
 describe("several tabs and a withdrawn consent", () => {
+  const key = "nabimd.learning.v1"
+  const otherTab = JSON.stringify({
+    v: 1,
+    ko: { marks: {}, recentIds: [] },
+    en: { marks: { heading: { tries: 1, passes: 1, lastAt: 1 } }, recentIds: ["other"] },
+    collection: { ids: ["sprout"], docs: ["en:other"], days: ["2025-01-01"] },
+    blankPage: true,
+  })
+
+  it("keeps an unseen English pass and setting without announcing its butterfly", async () => {
+    const user = userEvent.setup()
+    goTo(`/practice?doc=${listCard.id}`)
+    render(<StrictMode><App /></StrictMode>)
+    await waitFor(editorView)
+    expect(localStorage.getItem(key)).toBeNull()
+    localStorage.setItem(key, otherTab)
+    await passCurrent(user)
+
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({
+      en: JSON.parse(otherTab).en,
+      ko: { marks: { "unordered-list": { tries: 1, passes: 1 } } },
+      collection: { ids: ["sprout"], docs: ["en:other", `ko:${listCard.id}`] },
+      blankPage: true,
+    })
+    expect(screen.queryByText(/도감에 추가됨/)).not.toBeInTheDocument()
+
+    const other = JSON.parse(localStorage.getItem(key)!)
+    other.collection.ids.push("yellow")
+    localStorage.setItem(key, JSON.stringify(other))
+    await user.click(screen.getByTestId("blank-page-toggle"))
+    expect(screen.queryByText(/도감에 추가됨/)).not.toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({
+      blankPage: false, collection: { ids: ["sprout", "yellow"] },
+    })
+  })
+
+  it("warns until a failed setting change is saved along with the next pass", async () => {
+    const user = userEvent.setup()
+    await renderReady(`/practice?doc=${listCard.id}`)
+    await waitFor(editorView)
+    const write = vi.spyOn(localStorage, "setItem").mockImplementationOnce(() => {
+      throw new Error("full")
+    })
+    try {
+      await user.click(screen.getByTestId("blank-page-toggle"))
+    } finally {
+      write.mockRestore()
+    }
+    expect(screen.getByRole("alert")).toHaveTextContent("저장할 수 없어")
+    await passCurrent(user)
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({
+      blankPage: true,
+      collection: { docs: [`ko:${listCard.id}`] },
+    })
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("keeps only the new pass before and after a delayed deletion event", async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(key, otherTab)
+    await renderReady(`/practice?doc=${listCard.id}`)
+    await waitFor(editorView)
+    localStorage.removeItem(key)
+    await passCurrent(user)
+
+    const saved = localStorage.getItem(key)!
+    expect(JSON.parse(saved)).toMatchObject({
+      en: { marks: {}, recentIds: [] },
+      ko: { marks: { "unordered-list": { tries: 1, passes: 1 } } },
+      collection: { docs: [`ko:${listCard.id}`] },
+    })
+    expect(JSON.parse(saved)).not.toHaveProperty("blankPage")
+    expect(screen.getByText(/도감에 추가됨/)).toBeInTheDocument()
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key, oldValue: otherTab, newValue: null }))
+    })
+    expect(localStorage.getItem(key)).toBe(saved)
+    expect(screen.getByText(/도감에 추가됨/)).toBeInTheDocument()
+    await waitFor(editorView)
+    replaceDraft("")
+    await passCurrent(user)
+    expect(localStorage.getItem(key)).toBe(saved)
+  })
+
   it("keeps the draft in place and follows the other tab's progress on Start", async () => {
     const user = userEvent.setup()
     await renderReady("/practice")

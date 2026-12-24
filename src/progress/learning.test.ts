@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import { MemoryStorage } from "../test/MemoryStorage"
+import { createLearningStore, LEARNING_STORAGE_KEY as key, type StoredLearning } from "./learningStore"
 import {
   emptyProgress,
   FAMILIAR_PASSES,
@@ -66,5 +68,124 @@ describe("learning progress", () => {
     expect(progress.ko.recentIds).toHaveLength(RECENT_LIMIT)
     expect(progress.ko.recentIds[0]).toBe("doc-10")
     expect(progress.ko.recentIds.filter((id) => id === "doc-10")).toHaveLength(1)
+  })
+})
+
+function twoTabs() {
+  const storage = new MemoryStorage()
+  const first = createLearningStore(storage)
+  const second = createLearningStore(storage)
+  return { storage, first, second, saved: () => JSON.parse(storage.getItem(key)!) }
+}
+
+function pass(problemId: string, lang: "ko" | "en" = "ko") {
+  return (progress: StoredLearning) =>
+    recordCheck(progress, lang, { problemId, marks: ["heading"], passed: true, at: 1 })
+}
+
+function blocked(): never {
+  throw new Error("blocked")
+}
+
+describe("one learning store per tab", () => {
+  it("reads without rewriting and keeps the warning for temporary storage", () => {
+    const storage = Object.assign(new MemoryStorage(), { temporary: true })
+    storage.setItem(key, '{"v":1,"blankPage":true}')
+    const write = vi.spyOn(storage, "setItem")
+    const tab = createLearningStore(storage)
+    expect(tab.current).toEqual({ ...emptyProgress(), blankPage: true })
+    expect(write).not.toHaveBeenCalled()
+    expect(tab.update(pass("a")).saved).toBe(false)
+    expect(tab.isTemporary()).toBe(true)
+    expect(tab.sync()).toBeNull()
+  })
+
+  it("keeps both languages and the collection across alternating writes", () => {
+    const { first, second, saved } = twoTabs()
+    first.update(pass("a"))
+    second.update(pass("b", "en"))
+    const { before, after, saved: success } = first.update(pass("c"))
+    expect(before.collection?.docs).toEqual(["ko:a", "en:b"])
+    expect(success).toBe(true)
+    expect(saved()).toEqual(after)
+    expect(saved()).toMatchObject({
+      ko: { recentIds: ["c", "a"] }, en: { recentIds: ["b"] },
+      collection: { docs: ["ko:a", "en:b", "ko:c"] },
+    })
+  })
+
+  it("counts a pass in each tab on the same mark", () => {
+    const { first, second, saved } = twoTabs()
+    first.update(pass("a"))
+    second.update(pass("a"))
+    expect(saved().ko.marks.heading).toEqual({ tries: 2, passes: 2, lastAt: 1 })
+    expect(saved().collection.docs).toEqual(["ko:a"])
+  })
+
+  it("merges the blank page choice with checks in either order", () => {
+    const { first, second, saved } = twoTabs()
+    first.update(pass("a"))
+    second.update((current) => ({ ...current, blankPage: true }))
+    first.update(pass("b"))
+    expect(saved()).toMatchObject({ blankPage: true, ko: { recentIds: ["b", "a"] } })
+  })
+
+  it("replays only failed writes in order over another tab's progress until saved", () => {
+    const { storage, first, second, saved } = twoTabs()
+    first.update(pass("a"))
+    vi.spyOn(storage, "setItem").mockImplementationOnce(blocked).mockImplementationOnce(blocked)
+    expect(first.update(pass("b")).saved).toBe(false)
+    expect(first.update(pass("c")).after.ko.recentIds).toEqual(["c", "b", "a"])
+    second.update(pass("d"))
+    expect(first.sync()?.ko.recentIds).toEqual(["c", "b", "d", "a"])
+    expect(saved().ko.recentIds).toEqual(["d", "a"])
+    second.update(pass("e"))
+    expect(first.update(pass("f")).saved).toBe(true)
+    expect(saved().ko.recentIds).toEqual(["f", "c", "b", "e", "d", "a"])
+    second.update(pass("g"))
+    expect(first.sync()?.ko.marks.heading?.passes).toBe(7)
+  })
+
+  it("starts from empty when the other tab cleared progress before a check", () => {
+    const { first, second, saved } = twoTabs()
+    first.update(pass("old"))
+    expect(second.clear()).toBe(true)
+    expect(first.update(pass("new")).before).toEqual(emptyProgress())
+    expect(saved()).toEqual(pass("new")(emptyProgress()))
+  })
+
+  it("discards pending checks too when the other tab clears progress", () => {
+    const { storage, first, second, saved } = twoTabs()
+    first.update(pass("old"))
+    vi.spyOn(storage, "setItem").mockImplementationOnce(blocked)
+    first.update(pass("pending"))
+    second.clear()
+    expect(first.sync()).toEqual(emptyProgress())
+    first.update(pass("new"))
+    expect(saved()).toEqual(pass("new")(emptyProgress()))
+  })
+
+  it("ignores a late event after saving over another tab's progress", () => {
+    const { first, second, storage } = twoTabs()
+    first.update(pass("a"))
+    const { after } = second.update(pass("b"))
+    const write = vi.spyOn(storage, "setItem")
+    expect(second.sync()).toBeNull()
+    expect(second.current).toBe(after)
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it("keeps memory when reading or clearing fails and recovers without losing unseen work", () => {
+    const { first, second, storage, saved } = twoTabs()
+    first.update(pass("a"))
+    second.update(pass("b"))
+    vi.spyOn(storage, "getItem").mockImplementationOnce(blocked)
+    const { after } = first.update(pass("c"))
+    expect(after.ko.recentIds).toEqual(["c", "a"])
+    vi.spyOn(storage, "removeItem").mockImplementationOnce(blocked)
+    expect(first.clear()).toBe(false)
+    expect(first.current).toBe(after)
+    first.update(pass("d"))
+    expect(saved().ko.recentIds).toEqual(["d", "c", "b", "a"])
   })
 })
