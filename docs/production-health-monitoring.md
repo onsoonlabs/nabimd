@@ -39,7 +39,7 @@ that exact revision before deriving exercise answers, and verifies the bundle's
 identity strict without making the hourly health monitor depend on header
 routing.
 
-The check retries three times so that normal propagation does not create an
+The learning flow runs up to three times so that normal propagation does not create an
 immediate false alarm. It does not deploy production: a maintainer deploys the
 reviewed `main` commit, then explicitly dispatches the workflow so the check
 compares production with that exact commit. A `main` push does not start the
@@ -99,10 +99,16 @@ rollback plan.
 
 ## Alert and recovery
 
-A failed check keeps its Playwright screenshot and trace for seven days. It
-also opens, or comments on, one deduplicated GitHub issue named
-`Production health check is failing` and assigns it to the repository owner.
-The next successful check comments on and closes that issue.
+If setup fails, the workflow fails and the alert names the step that stopped.
+The app's health remains unknown. If the check cannot resolve the deployed
+commit, the alert also warns that the app may not have responded. A failed
+learning flow keeps its Playwright screenshot and trace for seven days.
+
+Either failure opens an issue or adds a comment to the existing open issue
+and assigns the repository owner. Scheduled runs use
+`Production health check is failing`. Manual runs use
+`Production revision check is failing`. Only a successful learning flow
+comments on and closes the corresponding issue. Cancelled runs skip alerts.
 
 GitHub's own Actions notifications are a second channel. The repository owner
 can enable web or email notifications, optionally for failed workflows only,

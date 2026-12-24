@@ -26,25 +26,28 @@ jobs:
 
     steps:
       - name: Check out workflow revision
+        id: workflow_checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Use Node.js 22
+        id: node
         uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
 
       - name: Install workflow dependencies
+        id: workflow_dependencies
         run: npm ci
 
       - name: Install Chromium
+        id: workflow_chromium
         run: npx playwright install --with-deps chromium
 
       - name: Resolve the deployed revision
         id: revision
-        continue-on-error: true
         env:
           DISPATCH_SHA: ${{ inputs.expected_sha }}
         shell: bash
@@ -87,29 +90,27 @@ jobs:
           echo "sha=${sha}" >> "${GITHUB_OUTPUT}"
 
       - name: Check out deployed revision
+        id: deployed_checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ steps.revision.outputs.sha }}
 
       - name: Install deployed revision dependencies
+        id: deployed_dependencies
         run: npm ci
 
       - name: Install deployed revision Chromium
+        id: deployed_chromium
         run: npx playwright install --with-deps chromium
 
       - name: Exercise the deployed app
         id: smoke
-        continue-on-error: true
         env:
           E2E_BASE_URL: https://onsoonlabs.com/nabimd/
           EXPECTED_SHA: ${{ steps.revision.outputs.sha }}
         shell: bash
         run: |
-          if [[ "${{ steps.revision.outcome }}" != "success" ]]; then
-            exit 1
-          fi
-
           for attempt in 1 2 3; do
             echo "Production health attempt ${attempt} of 3"
             if npm run test:e2e:production; then
@@ -122,7 +123,7 @@ jobs:
           exit 1
 
       - name: Preserve failure evidence
-        if: steps.smoke.outcome == 'failure'
+        if: failure() && !cancelled() && steps.smoke.outcome == 'failure'
         uses: actions/upload-artifact@v7
         with:
           name: production-health-${{ github.run_id }}
@@ -131,10 +132,22 @@ jobs:
           retention-days: 7
 
       - name: Open or update the production alert
-        if: steps.smoke.outcome == 'failure'
+        if: failure() && !cancelled()
         uses: actions/github-script@v9
         env:
           EXPECTED_SHA: ${{ steps.revision.outputs.sha }}
+          FAILED_STEP: >-
+            ${{
+              steps.workflow_checkout.outcome == 'failure' && 'Check out workflow revision' ||
+              steps.node.outcome == 'failure' && 'Use Node.js 22' ||
+              steps.workflow_dependencies.outcome == 'failure' && 'Install workflow dependencies' ||
+              steps.workflow_chromium.outcome == 'failure' && 'Install Chromium' ||
+              steps.revision.outcome == 'failure' && 'Resolve the deployed revision' ||
+              steps.deployed_checkout.outcome == 'failure' && 'Check out deployed revision' ||
+              steps.deployed_dependencies.outcome == 'failure' && 'Install deployed revision dependencies' ||
+              steps.deployed_chromium.outcome == 'failure' && 'Install deployed revision Chromium' ||
+              ''
+            }}
         with:
           script: |
             const revisionCheck = context.eventName === "workflow_dispatch";
@@ -147,13 +160,19 @@ jobs:
             const runUrl =
               `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}` +
               `/actions/runs/${context.runId}`;
+            const failedStep = process.env.FAILED_STEP;
             const body = [
               marker,
-              "The automated browser could not complete Nabi Markdown's production learning flow.",
+              failedStep
+                ? `The check stopped during setup at **${failedStep}**. ` +
+                  (failedStep === "Resolve the deployed revision"
+                    ? "The deployed commit could not be determined. The production app may not have responded."
+                    : "The production app's health is unknown.")
+                : "The automated browser could not complete Nabi Markdown's production learning flow.",
               "",
               `- Event: \`${context.eventName}\``,
               revisionCheck
-                ? `- Expected commit: \`${process.env.EXPECTED_SHA}\``
+                ? `- Expected commit: \`${process.env.EXPECTED_SHA || "unknown"}\``
                 : "- Mode: scheduled health",
               `- Evidence: ${runUrl}`,
               "",
@@ -236,7 +255,3 @@ jobs:
                 state_reason: "completed",
               });
             }
-
-      - name: Mark the workflow failed
-        if: steps.smoke.outcome == 'failure'
-        run: exit 1
