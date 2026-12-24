@@ -40,3 +40,66 @@ jobs:
 
       - name: Run browser tests
         run: npm run test:e2e
+
+  keyboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check for changes affecting keyboard tests
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          run=true
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            echo "No base commit available, running keyboard tests."
+          elif git diff --name-only --no-renames -z "$BASE_SHA"...HEAD > "$RUNNER_TEMP/changed-files"; then
+            run=false
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                src/editor/*|src/content/*|src/engine/*|src/markdown/*|src/app/*|src/components/*|src/App.tsx|\
+                curriculum/problem-bank/*|tests/e2e/puzzle.spec.ts|tests/e2e/support/*|\
+                playwright.config.ts|package.json|package-lock.json|.github/workflows/ci.yml)
+                  run=true
+                  break ;;
+              esac
+            done < "$RUNNER_TEMP/changed-files"
+          else
+            echo "::warning::Cannot determine changed files, running keyboard tests."
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+      - name: Use Node.js 22
+        if: steps.changes.outputs.run == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.changes.outputs.run == 'true'
+        run: npm ci
+
+      - name: Install Chromium
+        if: steps.changes.outputs.run == 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Run keyboard tests for all documents
+        if: steps.changes.outputs.run == 'true'
+        run: npm run test:keyboard
+
+      - name: Upload keyboard test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: keyboard-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 7
