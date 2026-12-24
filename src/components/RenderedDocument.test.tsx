@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
+import projections from "../../curriculum/problem-bank/runtime-projections.generated.json"
 import { RenderedDocumentBody } from "./RenderedDocument"
 
 const englishLabels = {
@@ -29,6 +30,91 @@ function RenderedDocument({
 }
 
 describe("RenderedDocument", () => {
+  it("anchors every published goal to its source", () => {
+    const { container, rerender } = render(<></>)
+    for (const { id, target } of Object.values(projections.levels).flat()) {
+      rerender(<RenderedDocumentBody labels={englishLabels} lineAnchors source={target} />)
+      expect(container.querySelector("[data-line]"), id).not.toBeNull()
+    }
+  })
+
+  it("renders Setext and closed or empty ATX headings", () => {
+    const source = "Primary\n=======\n\nSecondary\n   ---\n\n# Release notes #\n\n###\n\n# #"
+    render(<RenderedDocument label="Goal" source={source} />)
+    expect(screen.getAllByRole("heading").map((h) => [h.tagName, h.textContent])).toEqual([
+      ["H1", "Primary"],
+      ["H2", "Secondary"],
+      ["H1", "Release notes"],
+      ["H3", ""],
+      ["H1", ""],
+    ])
+  })
+
+  it("starts an ordered list at its first number and keeps task checkboxes", () => {
+    const source = "3) Alpha\n9) [x] Beta\n1) Gamma"
+    render(<RenderedDocument label="Goal" source={source} />)
+    expect(screen.getByRole("list")).toHaveAttribute("start", "3")
+    const items = screen.getAllByRole("listitem")
+    expect(items).toHaveLength(3)
+    expect(items[1]?.querySelector("input")).toBeChecked()
+    expect(items[1]).toHaveTextContent("Beta")
+  })
+
+  it("keeps escaped pipes and delimiter-like rows in the table body", () => {
+    const source = "| Text | Owner |\n| --- | --- |\n| A \\| B | Nabi |\n| --- | --- |"
+    render(<RenderedDocument label="Goal" source={source} />)
+    expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      "A | B", "Nabi", "---", "---",
+    ])
+  })
+
+  it.each(["hello", "1. ```"])("keeps the last line of an unclosed fence: %s", (line) => {
+    const { container } = render(<RenderedDocument label="Goal" source={"```\n" + line} />)
+    expect(container.querySelector("pre code")?.textContent).toBe(line + "\n")
+  })
+
+  it.each([
+    [" ```\n\t```", "div", "   ```"],
+    ["> - ```\n>       ```", "blockquote li", "    ```"],
+    ["> ```\n>code\n> ```", "blockquote", "code"],
+    ["> ```\n>\tcode\n> ```", "blockquote", "  code"],
+    ["> ```ts\n> const answer = 42\n> ```", "blockquote", "const answer = 42"],
+    ["- ~~~js\n  answer()\n  ~~~", "li", "answer()"],
+    [">     first\n>     second", "blockquote", "first\nsecond"],
+    ["- item\n\n      first\n      second", "li", "first\nsecond"],
+  ])("preserves code content for %s", (source, parent, code) => {
+    const { container } = render(<RenderedDocument label="Goal" source={source} />)
+    expect(container.querySelector(`${parent} pre code`)?.textContent).toBe(code + "\n")
+  })
+
+  it("renders inline formatting in a nested list and a following rule", () => {
+    const source = "- outer\n  - *inner* and `code`\n\n---"
+    const { container } = render(<RenderedDocument label="Goal" source={source} />)
+    expect(container.querySelector("ul ul em")).toHaveTextContent("inner")
+    expect(container.querySelector("ul ul code")).toHaveTextContent("code")
+    expect(screen.getByRole("separator")).toBeInTheDocument()
+  })
+
+  it("keeps a lazy continuation inside a quoted list item", () => {
+    const { container } = render(<RenderedDocument label="Goal" source={"- > first\n  second"} />)
+    expect(container.querySelector("li blockquote")).toHaveTextContent("first second")
+  })
+
+  it("shows inline and block HTML literally", () => {
+    const source = "before <span>inside</span> after\n\n<div>\ninside\n</div>"
+    render(<RenderedDocument label="Goal" source={source} />)
+    expect(screen.getByRole("region")).toHaveTextContent(
+      "before <span>inside</span> after <div> inside </div>",
+    )
+  })
+
+  it.each([" ", "  ", "   "])("keeps a multiline footnote indented by %j", (indent) => {
+    const source = `Note[^note]\n\n${indent}[^note]: First line\n${indent}    continued`
+    const { container } = render(<RenderedDocument label="Goal" source={source} />)
+    expect(container.querySelector("sup")).toHaveTextContent("1")
+    expect(container.querySelector("[data-footnotes]")).toHaveTextContent("First line continued")
+  })
+
   it("names task-list checkboxes", () => {
     render(<RenderedDocument label="Goal" source={"- [x] Pack\n- [ ] Lock"} />)
     expect(screen.getByRole("checkbox", { name: "Done task" })).toBeChecked()
@@ -70,6 +156,7 @@ describe("RenderedDocument", () => {
   })
 
   it.each([
+    { label: "Multiline", source: "[Multiline](\n/docs\n)" },
     { label: "Safe", source: "[Safe](https://example.com/guide)" },
     {
       label: "Reference",

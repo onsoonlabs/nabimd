@@ -18,7 +18,6 @@ import {
   placeholder,
 } from "@codemirror/view"
 import {
-  type KeyboardEvent as ReactKeyboardEvent,
   useEffect,
   useId,
   useLayoutEffect,
@@ -42,10 +41,8 @@ import {
   markdownBlankGuides,
   type MarkdownBlankGuideSource,
 } from "../editor/markdownBlankGuides"
-import { renderedMarkdown } from "../editor/renderedMarkdown"
 import { resolveReadlineNavigationKeymap } from "./editorKeyboard"
 import { createActionKeyBindings } from "./keyboardShortcut"
-import { RenderedDocumentBody } from "./RenderedDocument"
 
 const externalChange = Annotation.define<boolean>()
 const isExternalChange = (transaction: Transaction) =>
@@ -122,52 +119,21 @@ export type FlaggedSourceLines = {
   key: number
 }
 
-type MarkdownWordProcessorBaseProps = {
-  active?: boolean
-  blankGuides?: MarkdownBlankGuideSource | null
-  escapeHint?: string
-  extensions?: Extension
-  flaggedLines?: FlaggedSourceLines | null
-  label: string
-  markSlots?: MarkdownBlankGuideSource | null
-  placeholder?: string
-  showInvisibles?: boolean
-  value: string
-}
-
-type MarkdownWordProcessorProps = MarkdownWordProcessorBaseProps &
-  (
-    | {
-        onChange?: never
-        onCheck?: never
-        presentation: "rendered" | "source"
-        readOnly: true
-      }
-    | {
-        onChange: (value: string) => void
-        onCheck: () => void
-        presentation: "source"
-        readOnly: false
-      }
-  )
-
-export function MarkdownWordProcessor(_props: MarkdownWordProcessorProps) {
+export function MarkdownSourceEditor(props: MarkdownSourceEditorProps) {
   const {
     active = true,
     blankGuides = null,
-    escapeHint = "",
+    escapeHint,
     extensions = [],
     flaggedLines: flaggedSourceLines = null,
     label,
     markSlots: markSlotSource = null,
-    placeholder: placeholderText = "",
-    presentation,
-    readOnly,
+    placeholder: placeholderText,
     showInvisibles = false,
     value,
-    onChange = () => undefined,
-    onCheck = () => undefined,
-  } = _props
+    onChange,
+    onCheck,
+  } = props
   const mountRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const pendingLocalValuesRef = useRef<string[]>([])
@@ -175,7 +141,6 @@ export function MarkdownWordProcessor(_props: MarkdownWordProcessorProps) {
   const onChangeRef = useRef(onChange)
   const onCheckRef = useRef(onCheck)
   const invisibleCompartmentRef = useRef(new Compartment())
-  const presentationCompartmentRef = useRef(new Compartment())
   const blankGuideCompartmentRef = useRef(new Compartment())
   const markSlotCompartmentRef = useRef(new Compartment())
 
@@ -197,27 +162,19 @@ export function MarkdownWordProcessor(_props: MarkdownWordProcessorProps) {
       parent: mount,
       doc: value,
       extensions: [
-        ...(readOnly
-          ? []
-          : [
-              history(),
-              placeholder(placeholderText),
-              wonSignToBacktick(),
-              flaggedLines(),
-            ]),
+        history(),
+        placeholder(placeholderText),
+        wonSignToBacktick(),
+        flaggedLines(),
         search({ top: true }),
         EditorView.lineWrapping,
-        EditorState.readOnly.of(readOnly),
-        EditorView.editable.of(!readOnly),
+        EditorState.readOnly.of(false),
+        EditorView.editable.of(true),
         EditorView.contentAttributes.of({
-          ...(readOnly
-            ? { "aria-hidden": "true" }
-            : {
-                "aria-describedby": tabEscapeHintId,
-                "aria-label": label,
-                "aria-multiline": "true",
-                role: "textbox",
-              }),
+          "aria-describedby": tabEscapeHintId,
+          "aria-label": label,
+          "aria-multiline": "true",
+          role: "textbox",
           spellcheck: "false",
         }),
         EditorView.updateListener.of((update) => {
@@ -231,37 +188,28 @@ export function MarkdownWordProcessor(_props: MarkdownWordProcessorProps) {
             onChangeRef.current(nextValue)
           }
         }),
-        keymap.of(
-          readOnly
-            ? [...searchKeymap, ...defaultKeymap]
-            : [
-                ...createActionKeyBindings(runCheck, navigatorLike),
-                ...searchKeymap,
-                ...resolveReadlineNavigationKeymap(navigatorLike),
-                // In fill mode Tab walks the mark slots; on a blank page it
-                // falls through to the indent below.
-                { key: "Tab", run: nextMarkSlot, shift: previousMarkSlot },
-                {
-                  key: "Tab",
-                  run: insertTab,
-                  shift: removeOneIndent,
-                  preventDefault: true,
-                },
-                ...defaultKeymap,
-                ...historyKeymap,
-              ],
-        ),
+        keymap.of([
+          ...createActionKeyBindings(runCheck, navigatorLike),
+          ...searchKeymap,
+          ...resolveReadlineNavigationKeymap(navigatorLike),
+          // In fill mode Tab walks the mark slots; on a blank page it
+          // falls through to the indent below.
+          { key: "Tab", run: nextMarkSlot, shift: previousMarkSlot },
+          {
+            key: "Tab",
+            run: insertTab,
+            shift: removeOneIndent,
+            preventDefault: true,
+          },
+          ...defaultKeymap,
+          ...historyKeymap,
+        ]),
         invisibleCompartmentRef.current.of([]),
         blankGuideCompartmentRef.current.of(
           blankGuides ? markdownBlankGuides(blankGuides) : [],
         ),
-        presentationCompartmentRef.current.of(
-          presentation === "rendered" ? renderedMarkdown() : [],
-        ),
         markSlotCompartmentRef.current.of(
-          markSlotSource && !readOnly
-            ? markSlots(markSlotSource, isExternalChange)
-            : [],
+          markSlotSource ? markSlots(markSlotSource, isExternalChange) : [],
         ),
         extensions,
       ],
@@ -337,7 +285,7 @@ export function MarkdownWordProcessor(_props: MarkdownWordProcessorProps) {
   const markSlotsMounted = useRef(markSlotSource)
   useEffect(() => {
     const view = viewRef.current
-    if (!view || readOnly || markSlotsMounted.current === markSlotSource) return
+    if (!view || markSlotsMounted.current === markSlotSource) return
     markSlotsMounted.current = markSlotSource
     view.dispatch({
       effects: markSlotCompartmentRef.current.reconfigure(
@@ -345,18 +293,7 @@ export function MarkdownWordProcessor(_props: MarkdownWordProcessorProps) {
       ),
     })
     enterFirstMarkSlot(view)
-  }, [markSlotSource, readOnly])
-
-  useEffect(() => {
-    const view = viewRef.current
-    if (!view) return
-
-    view.dispatch({
-      effects: presentationCompartmentRef.current.reconfigure(
-        presentation === "rendered" ? renderedMarkdown() : [],
-      ),
-    })
-  }, [presentation])
+  }, [markSlotSource])
 
   useEffect(() => {
     if (active) viewRef.current?.focus()
@@ -364,7 +301,7 @@ export function MarkdownWordProcessor(_props: MarkdownWordProcessorProps) {
 
   useEffect(() => {
     const view = viewRef.current
-    if (!view || readOnly) return
+    if (!view) return
     view.dispatch({
       effects: setFlaggedLines.of(flaggedSourceLines?.lines ?? null),
     })
@@ -377,93 +314,18 @@ export function MarkdownWordProcessor(_props: MarkdownWordProcessorProps) {
     flaggedSourceLines?.key,
     flaggedSourceLines?.lines?.from,
     flaggedSourceLines?.lines?.to,
-    readOnly,
   ])
-
-  const navigateReadOnlyDocument = (
-    event: ReactKeyboardEvent<HTMLElement>,
-  ) => {
-    if (!readOnly) return
-    const scroller = mountRef.current?.querySelector<HTMLElement>(".cm-scroller")
-    if (!scroller) return
-    const configuredRowHeight = Number.parseFloat(
-      getComputedStyle(scroller).getPropertyValue("--sheet-row-height"),
-    )
-    const rowHeight = Number.isFinite(configuredRowHeight)
-      ? configuredRowHeight
-      : 40
-    const page = Math.max(rowHeight, scroller.clientHeight - rowHeight)
-
-    if (event.key === "PageDown" || event.key === "PageUp") {
-      event.preventDefault()
-      scroller.scrollTop += event.key === "PageDown" ? page : -page
-      return
-    }
-
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault()
-      scroller.scrollTop += event.key === "ArrowDown" ? rowHeight : -rowHeight
-      return
-    }
-
-    if (event.key === "Home") {
-      event.preventDefault()
-      scroller.scrollTop = 0
-      return
-    }
-
-    if (event.key === "End") {
-      event.preventDefault()
-      scroller.scrollTop = scroller.scrollHeight
-    }
-  }
 
   return (
     <section
       aria-label={label}
       className="markdown-word-processor markdown-source-editor"
-      data-presentation={presentation}
-      onKeyDown={navigateReadOnlyDocument}
-      tabIndex={readOnly ? 0 : undefined}
+      data-presentation="source"
     >
-      {readOnly ? (
-        <div
-          aria-label={label}
-          className="visually-hidden markdown-word-processor__semantic-document"
-          role="document"
-        >
-          <RenderedDocumentBody
-            labels={{ image: (alt) => alt, task: (checked) => (checked ? "☑" : "☐") }}
-            source={value}
-          />
-        </div>
-      ) : (
-        <p className="visually-hidden" id={tabEscapeHintId}>
-          {escapeHint}
-        </p>
-      )}
+      <p className="visually-hidden" id={tabEscapeHintId}>
+        {escapeHint}
+      </p>
       <div className="markdown-source-editor__mount" ref={mountRef} />
     </section>
-  )
-}
-
-export function MarkdownSourceEditor(props: MarkdownSourceEditorProps) {
-  return (
-    <MarkdownWordProcessor
-      active={props.active}
-      blankGuides={props.blankGuides}
-      escapeHint={props.escapeHint}
-      extensions={props.extensions}
-      flaggedLines={props.flaggedLines}
-      label={props.label}
-      markSlots={props.markSlots}
-      onChange={props.onChange}
-      onCheck={props.onCheck}
-      placeholder={props.placeholder}
-      presentation="source"
-      readOnly={false}
-      showInvisibles={props.showInvisibles}
-      value={props.value}
-    />
   )
 }

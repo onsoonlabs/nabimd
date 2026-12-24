@@ -8,10 +8,7 @@ import { resolveReadlineNavigationKeymap } from "./editorKeyboard"
 import { deriveMarkdownBlankGuides } from "../content/plaintextStarter"
 import { getProblemsForLevel } from "../content/problemBank"
 import type { ComponentProps } from "react"
-import {
-  MarkdownSourceEditor as Editor,
-  MarkdownWordProcessor,
-} from "./MarkdownSourceEditor"
+import { MarkdownSourceEditor as Editor } from "./MarkdownSourceEditor"
 
 /** The screen passes dictionary words; these tests use the English ones. */
 function MarkdownSourceEditor(
@@ -681,42 +678,5 @@ describe("MarkdownSourceEditor", () => {
     await waitFor(() =>
       expect(onChange).toHaveBeenLastCalledWith("first\n\tsecond"),
     )
-  })
-
-  it("keeps the rendered Goal document read-only", () => {
-    render(
-      <MarkdownWordProcessor
-        label="Goal document"
-        presentation="rendered"
-        readOnly
-        showInvisibles
-        value={"# First\n\n## Section\n\nLast"}
-      />,
-    )
-
-    expect(screen.queryByRole("textbox", { name: "Goal document" })).toBeNull()
-  })
-
-  it("keeps the visual image placeholder out of the read-only document narration", () => {
-    const { container } = render(
-      <MarkdownWordProcessor
-        label="Goal document"
-        presentation="rendered"
-        readOnly
-        value="![Raindrops on the window](https://example.com/rain.jpg)"
-      />,
-    )
-
-    const semanticDocument = screen.getByRole("document", {
-      name: "Goal document",
-    })
-    expect(semanticDocument).toHaveTextContent("Raindrops on the window")
-    const visualPlaceholder = container.querySelector(
-      ".cm-rendered-widget--image",
-    )
-    expect(visualPlaceholder).toHaveTextContent(
-      "[Image: Raindrops on the window]",
-    )
-    expect(visualPlaceholder).toHaveAttribute("aria-hidden", "true")
   })
 })
