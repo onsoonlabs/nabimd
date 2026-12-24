@@ -139,8 +139,8 @@ export async function askModel(
   })
   // Accept only one verdict, optionally wrapped in matching emphasis,
   // quotes or backticks and closed by a period or exclamation mark.
-  const match = /^(\*\*?|__?|["'`])?(ALLOW|BLOCK)[.!]?\1[.!]?$/i.exec(responseText(output).trim())
-  const answer = match?.[2].toUpperCase()
+  const match = /^(\*\*?|__?|["'`])?(ALLOW|BLOCK)(?:[.!]\1|\1[.!]?)$/i.exec(responseText(output).trim())
+  const answer = match?.[2]?.toUpperCase()
   if (answer === "ALLOW") return "approved"
   if (answer === "BLOCK") return "rejected"
   return null
