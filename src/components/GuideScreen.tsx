@@ -89,6 +89,7 @@ export function GuideScreen({ mark, embedded = false }: { mark?: MarkId; embedde
         <article className="entry">
           <h2>{entry.name}</h2>
           <p>{entry.role}</p>
+          {entry.alignment && <p>{entry.alignment}</p>}
           <ExamplePair key={current} source={entry.source} spaces={spaces}>
             <label>
               <input type="checkbox" checked={spaces} onChange={() => toggle(!spaces)} />{" "}
