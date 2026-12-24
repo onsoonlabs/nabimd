@@ -122,6 +122,7 @@ test("repair only the missing or extra character on the installation line", asyn
     ["# ", "#"],
     ["##", "공백"],
     ["### ", "앞 글자 지우기"],
+    ["##** ", "앞 글자 지우기"],
     ["##  ", ""],
   ] as const) {
     await page.goto("./practice?doc=" + item.problem.id)
@@ -136,6 +137,11 @@ test("repair only the missing or extra character on the installation line", asyn
         await expect(page.getByTestId("show-answer")).toBeVisible()
         await cue.click()
         await cue.click()
+      } else if (typed === "##** ") {
+        await cue.click()
+        const afterFirstDelete = item.problem.target.replace("## 설치", "##* 설치")
+        await expect.poll(() => readDraft(page)).toBe(afterFirstDelete)
+        await expect(cue).toHaveAccessibleName(needed)
       }
       await cue.click()
       await expect.poll(() => readDraft(page)).toBe(item.problem.target)
