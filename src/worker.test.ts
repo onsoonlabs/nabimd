@@ -306,6 +306,8 @@ describe("Cloudflare worker", () => {
     for (const [body, reason] of [
       [{ id, initials: "", message: "visit nabi.com", website: "" }, "contact"],
       [{ id, initials: "", message: "010 1234 5678", website: "" }, "contact"],
+      [{ id, initials: "", message: "@나비선생", website: "" }, "contact"],
+      [{ id, initials: "", message: "０１０１２３４５６７", website: "" }, "contact"],
       [{ id, initials: "ABCD", message: "hi", website: "" }, "initials"],
       [{ id, initials: "", message: "가".repeat(21), website: "" }, "message"],
     ] as const) {
@@ -338,6 +340,17 @@ describe("Cloudflare worker", () => {
     expect(prepare).toHaveBeenCalledWith(
       expect.stringMatching(/status = 'approved' ORDER BY created_at DESC/),
     )
+  })
+
+  it("refuses a stored line with contact details in the daily run without asking the model", async () => {
+    const id = "3f2b8a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
+    const { env, bind, aiRun } = createEnv({
+      rows: [{ id, initials: "", message: "@나비선생" }],
+      modelAnswer: "ALLOW",
+    })
+    await worker.scheduled({} as ScheduledController, env)
+    expect(aiRun).not.toHaveBeenCalled()
+    expect(bind).toHaveBeenCalledWith("rejected", expect.any(Number), id)
   })
 
   it("asks the model again about unsettled lines and forgets refused ones in the daily run", async () => {

@@ -59,6 +59,32 @@ export type SignatureProblem = "initials" | "message" | "contact"
 const contactPattern =
   /https?:|www\.|\S@\S|@\w{2,}|\b[\w-]+\.(?:com|net|org|io|kr|co|me|app|dev|xyz|gg|ly|to|link|site|shop)\b|(?:\d[\s.-]?){7,}/i
 
+// The same details in other scripts and widths, judged on a folded copy: the
+// line that is stored and counted never changes. Written narrowly, because
+// "2026. 12. 25. 완주", "100/100" and "@ㅇㅅㅇ@" are ordinary lines.
+const foldedContactPattern = new RegExp(
+  [
+    String.raw`[\p{L}\p{N}_]@[\p{L}\p{N}]`,
+    // Handles, but not faces drawn with Korean letters.
+    String.raw`@(?![\u1100-\u11FF])[\p{L}\p{N}_][.-]?(?![\u1100-\u11FF])[\p{L}\p{N}_]`,
+    String.raw`[\p{L}\p{N}_-]\.(?:com|net|org|io|kr|co|app|dev|xyz|link|site|shop|ai|edu|uk|jp|tv|info|biz|blog|page)\b`,
+    String.raw`[\p{L}\p{N}]\.한국(?!\p{L})|youtu\.be\/|www\.`,
+    String.raw`(?<!\p{Nd})0\p{Nd}{1,2}[^\p{L}\p{N}]{1,3}\p{Nd}{3,4}[^\p{L}\p{N}]{1,3}\p{Nd}{4}`,
+  ].join("|"),
+  "iu",
+)
+const longDigitRun =
+  /\p{Nd}(?:(?:\)\s?|\s?\(|\s?[\p{Dash}ー·・]\s?|[\s.])?\p{Nd}){6}/u
+
+function hasContact(text: string): boolean {
+  if (contactPattern.test(text)) return true
+  const bare = text.replace(/[\u200C\u200D\p{M}]/gu, "")
+  return (
+    longDigitRun.test(bare) ||
+    foldedContactPattern.test(bare.normalize("NFKC").replaceAll("。", "."))
+  )
+}
+
 export function signatureProblem(
   initials: string,
   message: string,
@@ -79,6 +105,6 @@ export function signatureProblem(
   ) {
     return "message"
   }
-  if (contactPattern.test(message) || contactPattern.test(initials)) return "contact"
+  if (hasContact(message) || hasContact(initials)) return "contact"
   return null
 }
