@@ -434,6 +434,368 @@ describe("practice", () => {
   })
 })
 
+describe("practice session transitions", () => {
+  const runKey = "nabimd.run.v1"
+  const learningKey = "nabimd.learning.v1"
+  const fifthSheet =
+    '{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-camping-groceries"],"index":4,"passed":[true,true,true,true,false]}'
+
+  beforeEach(() => {
+    vi.stubEnv("TZ", "UTC")
+    vi.setSystemTime(new Date("2026-01-15T10:00:00Z"))
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.01)
+    return () => {
+      random.mockRestore()
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it("records each check and advance through the five, including focus and the summary", async () => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    expect(vi.mocked(reportUsage).mock.calls).toEqual([["run_start"]])
+    const steps = []
+    for (let i = 0; i < 5; i++) {
+      const editor = await waitFor(editorView)
+      const id = screen.getByTestId("practice").dataset.problemId
+      await passCurrent(user)
+      expect(editorView()).toBe(editor)
+      expect(vi.mocked(reportUsage).mock.calls).toEqual([["run_start"]])
+      const checked = localStorage.getItem(runKey)
+      const learning = localStorage.getItem(learningKey)
+      const reward = screen.queryByText(/도감에 추가됨/)?.textContent
+      const next = screen.getByTestId("next")
+      if (i === 0) {
+        next.focus()
+        await user.keyboard("{Enter}")
+      } else {
+        await user.click(next)
+      }
+      expect(localStorage.getItem(learningKey)).toBe(learning)
+      steps.push({ id, checked, learning, reward, advanced: localStorage.getItem(runKey) })
+      if (i < 4) {
+        const opened = await waitFor(editorView)
+        expect(opened).not.toBe(editor)
+        // With desktop autofocus off, only Enter on Next transfers focus.
+        expect(opened.hasFocus).toBe(i === 0)
+      }
+    }
+    expect(steps).toMatchInlineSnapshot(`
+      [
+        {
+          "advanced": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-camping-groceries"],"index":1,"passed":[true,false,false,false,false]}",
+          "checked": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-camping-groceries"],"index":0,"passed":[true,false,false,false,false]}",
+          "id": "ko-heading-moa-memo-readme",
+          "learning": "{"v":1,"ko":{"marks":{"heading":{"tries":1,"passes":1,"lastAt":1768471200000}},"recentIds":["ko-heading-moa-memo-readme"]},"en":{"marks":{},"recentIds":[]},"collection":{"ids":["sprout"],"docs":["ko:ko-heading-moa-memo-readme"],"days":["2026-01-15"]}}",
+          "reward": "도감에 추가됨 · 새싹나비",
+        },
+        {
+          "advanced": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-camping-groceries"],"index":2,"passed":[true,true,false,false,false]}",
+          "checked": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-camping-groceries"],"index":1,"passed":[true,true,false,false,false]}",
+          "id": "ko-bold-elevator-check",
+          "learning": "{"v":1,"ko":{"marks":{"heading":{"tries":1,"passes":1,"lastAt":1768471200000},"bold":{"tries":1,"passes":1,"lastAt":1768471200000}},"recentIds":["ko-bold-elevator-check","ko-heading-moa-memo-readme"]},"en":{"marks":{},"recentIds":[]},"collection":{"ids":["sprout"],"docs":["ko:ko-heading-moa-memo-readme","ko:ko-bold-elevator-check"],"days":["2026-01-15"]}}",
+          "reward": undefined,
+        },
+        {
+          "advanced": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-camping-groceries"],"index":3,"passed":[true,true,true,false,false]}",
+          "checked": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-camping-groceries"],"index":2,"passed":[true,true,true,false,false]}",
+          "id": "ko-list-weekend-groceries",
+          "learning": "{"v":1,"ko":{"marks":{"heading":{"tries":1,"passes":1,"lastAt":1768471200000},"bold":{"tries":1,"passes":1,"lastAt":1768471200000},"unordered-list":{"tries":1,"passes":1,"lastAt":1768471200000}},"recentIds":["ko-list-weekend-groceries","ko-bold-elevator-check","ko-heading-moa-memo-readme"]},"en":{"marks":{},"recentIds":[]},"collection":{"ids":["sprout"],"docs":["ko:ko-heading-moa-memo-readme","ko:ko-bold-elevator-check","ko:ko-list-weekend-groceries"],"days":["2026-01-15"]}}",
+          "reward": undefined,
+        },
+        {
+          "advanced": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-camping-groceries"],"index":4,"passed":[true,true,true,true,false]}",
+          "checked": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-camping-groceries"],"index":3,"passed":[true,true,true,true,false]}",
+          "id": "ko-italic-monthly-books",
+          "learning": "{"v":1,"ko":{"marks":{"heading":{"tries":1,"passes":1,"lastAt":1768471200000},"bold":{"tries":1,"passes":1,"lastAt":1768471200000},"unordered-list":{"tries":1,"passes":1,"lastAt":1768471200000},"italic":{"tries":1,"passes":1,"lastAt":1768471200000}},"recentIds":["ko-italic-monthly-books","ko-list-weekend-groceries","ko-bold-elevator-check","ko-heading-moa-memo-readme"]},"en":{"marks":{},"recentIds":[]},"collection":{"ids":["sprout"],"docs":["ko:ko-heading-moa-memo-readme","ko:ko-bold-elevator-check","ko:ko-list-weekend-groceries","ko:ko-italic-monthly-books"],"days":["2026-01-15"]}}",
+          "reward": undefined,
+        },
+        {
+          "advanced": null,
+          "checked": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-camping-groceries"],"index":4,"passed":[true,true,true,true,true]}",
+          "id": "ko-mixed-camping-groceries",
+          "learning": "{"v":1,"ko":{"marks":{"heading":{"tries":1,"passes":1,"lastAt":1768471200000},"bold":{"tries":2,"passes":2,"lastAt":1768471200000},"unordered-list":{"tries":2,"passes":2,"lastAt":1768471200000},"italic":{"tries":1,"passes":1,"lastAt":1768471200000}},"recentIds":["ko-mixed-camping-groceries","ko-italic-monthly-books","ko-list-weekend-groceries","ko-bold-elevator-check","ko-heading-moa-memo-readme"]},"en":{"marks":{},"recentIds":[]},"collection":{"ids":["sprout"],"docs":["ko:ko-heading-moa-memo-readme","ko:ko-bold-elevator-check","ko:ko-list-weekend-groceries","ko:ko-italic-monthly-books","ko:ko-mixed-camping-groceries"],"days":["2026-01-15"]}}",
+          "reward": undefined,
+        },
+      ]
+    `)
+    expect(vi.mocked(reportUsage).mock.calls).toEqual([["run_start"], ["run_complete"]])
+    expect(window.location.pathname).toBe("/done")
+    const texts = (id: string) =>
+      Array.from(screen.getByTestId(id).children, (child) => child.textContent)
+    expect(texts("done-cards")).toMatchInlineSnapshot(`
+      [
+        "모아 메모 안내# 모아 메모
+
+      ## 설치
+      내려받은 파일을 풀고 앱 폴더로 옮긴다.
+
+      ## 사용
+      메모를 쓰고 저장 단추를 누른다.모아 메모
+      설치
+      내려받은 파일을 풀고 앱 폴더로 옮긴다.
+      사용
+      메모를 쓰고 저장 단추를 누른다.",
+        "엘리베이터 점검# 엘리베이터 점검
+
+      **목요일 오전 10시부터** 두 시간 동안 멈춘다.
+      계단을 이용한다.엘리베이터 점검
+      목요일 오전 10시부터 두 시간 동안 멈춘다.
+      계단을 이용한다.",
+        "주말 장보기# 주말 장보기
+
+      - 우유
+      - 달걀 한 판
+      - 식빵
+      - 사과주말 장보기
+
+      우유
+      달걀 한 판
+      식빵
+      사과
+      ",
+        "이번 달 책# 이번 달 책
+
+      다 읽은 책: *작은 숲*.
+      읽을 책: *먼 바다의 편지*.이번 달 책
+      다 읽은 책: 작은 숲.
+      읽을 책: 먼 바다의 편지.",
+        "캠핑 장보기# 캠핑 장보기
+
+      - 고기 600g
+      - **숯 한 포대**
+      - 생수 여섯 병
+      - 컵라면캠핑 장보기
+
+      고기 600g
+      숯 한 포대
+      생수 여섯 병
+      컵라면
+      ",
+      ]
+    `)
+    expect(texts("done-facts")).toMatchInlineSnapshot(`
+      [
+        "한 번에 통과한 장: 5장",
+        "새로 해본 기호: 제목 · 굵게 · 기울임 · 목록",
+      ]
+    `)
+  })
+
+  it("writes learning once before the run on one check, without removing either", async () => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    await waitFor(editorView)
+    // setup.ts installs MemoryStorage in place of jsdom's Storage.
+    const prototype = Object.getPrototypeOf(localStorage) as Storage
+    const set = vi.spyOn(prototype, "setItem")
+    const remove = vi.spyOn(prototype, "removeItem")
+    try {
+      await passCurrent(user)
+      const sessionKey = (key: string) => key === learningKey || key === runKey
+      expect(set.mock.calls.map(([key]) => key).filter(sessionKey)).toEqual([learningKey, runKey])
+      expect(remove.mock.calls.filter(([key]) => sessionKey(key))).toEqual([])
+    } finally {
+      set.mockRestore()
+      remove.mockRestore()
+    }
+  })
+
+  it("keeps the editor on blank-page changes and remounts it on a trip home", async () => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    const editor = await waitFor(editorView)
+    await user.click(screen.getByTestId("blank-page-toggle"))
+    expect(editorView()).toBe(editor)
+    await user.click(screen.getByRole("link", { name: "Nabi Markdown 홈" }))
+    await user.click(screen.getByTestId("start-run"))
+    const resumed = await waitFor(editorView)
+    expect(resumed).not.toBe(editor)
+    expect(resumed.state.doc.toString()).toBe("")
+    expect(screen.getByTestId("practice")).toHaveAttribute("data-problem-id", "ko-heading-moa-memo-readme")
+  })
+
+  it("replaces a passed heading in the run without taking back its credit", async () => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    const editor = await waitFor(editorView)
+    await passCurrent(user)
+    const learning = localStorage.getItem(learningKey)
+    await user.click(screen.getByTestId("another"))
+    expect(await waitFor(editorView)).not.toBe(editor)
+    expect(screen.getByTestId("practice")).toHaveAttribute("data-problem-id", "ko-heading-weekly-meeting")
+    expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "idle")
+    expect(localStorage.getItem(learningKey)).toBe(learning)
+    expect(localStorage.getItem(runKey)).toMatchInlineSnapshot(`"{"day":"2026-01-15","lang":"ko","ids":["ko-heading-weekly-meeting","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-camping-groceries"],"index":0,"passed":[false,false,false,false,false]}"`)
+  })
+
+  it.each([
+    ["another", "ko-list-today-errands"],
+    ["lang-toggle", "l1-list-art-box"],
+  ])("replaces a linked address and editor on %s", async (action, id) => {
+    const user = userEvent.setup()
+    localStorage.setItem(runKey, fifthSheet)
+    await renderReady("/practice?doc=ko-list-weekend-groceries")
+    const editor = await waitFor(editorView)
+    const length = window.history.length
+    await user.click(screen.getByTestId(action))
+    expect(await waitFor(editorView)).not.toBe(editor)
+    expect(window.location.pathname + window.location.search).toBe("/practice?mark=unordered-list")
+    expect(window.history.length).toBe(length)
+    expect(screen.getByTestId("practice")).toHaveAttribute("data-problem-id", id)
+    expect(localStorage.getItem(runKey)).toBe(action === "lang-toggle" ? null : fifthSheet)
+  })
+
+  it("cycles skipped mixed sheets in order and clears only the replaced result", async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(runKey, fifthSheet)
+    await renderReady("/practice")
+    const replacements = []
+    for (let i = 0; i < 5; i++) {
+      const editor = await waitFor(editorView)
+      // Exhaust the three eligible sheets before passing the first one on its return.
+      if (i === 3) {
+        await passCurrent(user)
+        expect(JSON.parse(localStorage.getItem(runKey)!).passed).toEqual([true, true, true, true, true])
+      }
+      const learning = localStorage.getItem(learningKey)
+      await user.click(screen.getByTestId("another"))
+      expect(await waitFor(editorView)).not.toBe(editor)
+      expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "idle")
+      expect(localStorage.getItem(learningKey)).toBe(learning)
+      replacements.push({
+        id: screen.getByTestId("practice").dataset.problemId,
+        run: localStorage.getItem(runKey),
+      })
+    }
+    expect(replacements).toMatchInlineSnapshot(`
+      [
+        {
+          "id": "ko-mixed-ai-trip-plan",
+          "run": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-ai-trip-plan"],"index":4,"passed":[true,true,true,true,false]}",
+        },
+        {
+          "id": "ko-mixed-team-weekly",
+          "run": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-team-weekly"],"index":4,"passed":[true,true,true,true,false]}",
+        },
+        {
+          "id": "ko-mixed-camping-groceries",
+          "run": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-camping-groceries"],"index":4,"passed":[true,true,true,true,false]}",
+        },
+        {
+          "id": "ko-mixed-ai-trip-plan",
+          "run": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-ai-trip-plan"],"index":4,"passed":[true,true,true,true,false]}",
+        },
+        {
+          "id": "ko-mixed-team-weekly",
+          "run": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-team-weekly"],"index":4,"passed":[true,true,true,true,false]}",
+        },
+      ]
+    `)
+    expect(localStorage.getItem(learningKey)).toMatchInlineSnapshot(`"{"v":1,"ko":{"marks":{"unordered-list":{"tries":1,"passes":1,"lastAt":1768471200000},"bold":{"tries":1,"passes":1,"lastAt":1768471200000}},"recentIds":["ko-mixed-camping-groceries"]},"en":{"marks":{},"recentIds":[]},"collection":{"ids":["sprout"],"docs":["ko:ko-mixed-camping-groceries"],"days":["2026-01-15"]}}"`)
+  })
+
+  async function clearHere(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByTestId("settings"))
+    await user.click(screen.getByTestId("clear-progress"))
+    await user.click(screen.getByTestId("clear-progress-confirm"))
+  }
+
+  function changeLearningElsewhere(newValue: string | null) {
+    const oldValue = localStorage.getItem(learningKey)
+    if (newValue === null) localStorage.removeItem(learningKey)
+    else localStorage.setItem(learningKey, newValue)
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: learningKey, oldValue, newValue }))
+    })
+  }
+
+  it.each(["this", "another"])("discards the open run when %s tab clears progress", async (tab) => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    await passCurrent(user)
+    await user.click(screen.getByTestId("next"))
+    await waitFor(editorView)
+    if (tab === "this") {
+      await clearHere(user)
+      expect(screen.getByText("진도를 지웠다.")).toBeInTheDocument()
+    } else {
+      localStorage.removeItem(runKey)
+      changeLearningElsewhere(null)
+    }
+    expect(window.location.pathname).toBe("/")
+    expect(screen.queryByTestId("rd-editor")).not.toBeInTheDocument()
+    expect(screen.getByTestId("mark-map").querySelector('[data-state="tried"]')).toBeNull()
+    expect(localStorage.getItem(runKey)).toBeNull()
+    expect(localStorage.getItem(learningKey)).toBeNull()
+    await user.click(screen.getByTestId("start-run"))
+    await waitFor(editorView)
+    expect(screen.getByTestId("run-progress")).toHaveTextContent("1/5")
+    expect(screen.getByTestId("teaching")).toBeInTheDocument()
+    expect(vi.mocked(reportUsage).mock.calls).toEqual([["run_start"], ["run_start"]])
+  })
+
+  it("keeps the single editor on another tab's save, but renews credit only on deletion", async () => {
+    const user = userEvent.setup()
+    await renderReady(`/practice?doc=${listCard.id}`)
+    const editor = await waitFor(editorView)
+    await passCurrent(user)
+    expect(screen.getByText(/도감에 추가됨/)).toBeInTheDocument()
+    const saved = localStorage.getItem(learningKey)!
+    const changed = JSON.stringify({ ...JSON.parse(saved), blankPage: true })
+    changeLearningElsewhere(changed)
+    expect(editorView()).toBe(editor)
+    expect(screen.getByTestId("blank-page-toggle")).toHaveAttribute("aria-pressed", "true")
+    expect(screen.queryByText(/도감에 추가됨/)).not.toBeInTheDocument()
+    await waitFor(editorView)
+    replaceDraft("")
+    await passCurrent(user)
+    expect(localStorage.getItem(learningKey)).toBe(changed)
+
+    changeLearningElsewhere(null)
+    expect(await waitFor(editorView)).toBe(editor)
+    expect(screen.getByTestId("blank-page-toggle")).toHaveAttribute("aria-pressed", "false")
+    expect(screen.getByTestId("next")).toBeEnabled()
+    replaceDraft("")
+    await passCurrent(user)
+    expect(localStorage.getItem(learningKey)).toBe(saved)
+    expect(screen.getByText(/도감에 추가됨/)).toBeInTheDocument()
+  })
+
+  it.each([runKey, learningKey])("renews single credit when only %s survives clearing", async (kept) => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    await waitFor(editorView)
+    const run = localStorage.getItem(runKey)
+    await user.click(screen.getByRole("link", { name: "Nabi Markdown 홈" }))
+    await user.click(within(screen.getByTestId("mark-map")).getByRole("button", { name: /^목록/ }))
+    const editor = await waitFor(editorView)
+    await passCurrent(user)
+    const learning = localStorage.getItem(learningKey)
+    const remove = localStorage.removeItem.bind(localStorage)
+    const spy = vi.spyOn(localStorage, "removeItem").mockImplementation((key) => {
+      if (key !== kept) remove(key)
+    })
+    try {
+      await clearHere(user)
+    } finally {
+      spy.mockRestore()
+    }
+    expect(await waitFor(editorView)).toBe(editor)
+    expect(screen.getByTestId("next")).toBeEnabled()
+    expect(window.location.search).toBe("?mark=unordered-list")
+    expect(localStorage.getItem(runKey)).toBe(kept === runKey ? run : null)
+    expect(localStorage.getItem(learningKey)).toBe(kept === learningKey ? learning : null)
+    expect(!!screen.queryByText(/도감에 추가됨/)).toBe(kept === learningKey)
+    replaceDraft("")
+    await passCurrent(user)
+    const after = JSON.parse(localStorage.getItem(learningKey)!)
+    expect(after.ko.marks["unordered-list"].passes).toBe(kept === learningKey ? 2 : 1)
+    expect(!!screen.queryByText(/도감에 추가됨/)).toBe(kept === runKey)
+  })
+})
+
 describe("resuming today's five", () => {
   const key = "nabimd.run.v1"
   const warning = "다섯 장의 진행을 저장하지 못했다. 새로고침하면 이전 상태가 열릴 수 있다."
