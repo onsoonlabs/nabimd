@@ -248,6 +248,7 @@ async function handleEvent(
     })
     if (!success) return noContent
   } catch {
+    console.error(JSON.stringify({ event: "usage_rate_limit_failed", usage: event }))
     return noContent
   }
 

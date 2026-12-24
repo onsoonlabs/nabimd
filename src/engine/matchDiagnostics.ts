@@ -358,8 +358,8 @@ export function diagnoseMatchFailure(
   check: MatchCheck,
   learner: EvaluationContext,
   declarationIndex: number,
+  target = createEvaluationContext(problem.target),
 ): MatchDiagnostic {
-  const target = createEvaluationContext(problem.target)
   const mismatch = headingMismatch(problem, check, target, learner)
   const expectedNode = mismatch ? mismatch.expected : targetNodeForCheck(check, target)
   const expectedRange = rangeFor(expectedNode)

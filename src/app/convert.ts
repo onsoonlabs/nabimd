@@ -10,7 +10,7 @@ function tableCell(cell: string) {
   const escapeText = (text: string) => text.replace(/[\\|`*_[\]~<>&!]/g, "\\$&")
   // Angle brackets preserve URLs even for IPv6 hosts. An explicit destination decodes the
   // escaped table separator while keeping a literal pipe in the URL.
-  return cell
+  const escaped = cell
     .replace(/https?:\/\/[^\s<>"\\]+|[\\|`*_[\]~<>&!]/gi, (part) => {
       if (part.length === 1) return escapeText(part)
       // Keep sentence punctuation outside the link, but retain parentheses in the URL.
@@ -31,7 +31,12 @@ function tableCell(cell: string) {
       const destination = url.replace(/[|&]/g, "\\$&")
       return `[${escapeText(url)}](<${destination}>)${suffix}`
     })
-    .replace(/^ +| +$/g, (s) => "&#32;".repeat(s.length))
+
+  let start = 0
+  let end = escaped.length
+  while (escaped[start] === " ") start++
+  while (end > start && escaped[end - 1] === " ") end--
+  return "&#32;".repeat(start) + escaped.slice(start, end) + "&#32;".repeat(escaped.length - end)
 }
 
 const numberCell = /^-?(?![₩$].*%)[₩$]?(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d+)?%?$/
