@@ -13,6 +13,8 @@ import { CarveForm, CarvedBoard } from "./CarvedLines"
 
 export type DoneSummary = {
   items: readonly PracticeItem[]
+  /** Even the first unpassed sheet may have attempts from before a reload. */
+  restored?: boolean
   results: readonly (SheetResult | { passed: true } | undefined)[]
   /** Progress when the bundle started, to show what changed on the map. */
   before: LangProgress
@@ -94,7 +96,7 @@ export function DoneScreen({
         return result?.passed ? [{ item, result }] : []
       })
     : []
-  const firstTry = written.every(({ result }) => "source" in result)
+  const firstTry = !summary?.restored && written.every(({ result }) => "source" in result)
     ? written.filter(({ result }) => "retriesBefore" in result && result.retriesBefore === 0).length
     : 0
   const changes = summary ? changedMarks(summary.before, progress) : null

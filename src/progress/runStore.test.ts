@@ -45,8 +45,8 @@ describe("one run store per tab", () => {
     first.save(run(2, true))
     const ahead = storage.getItem(key)
     const write = vi.spyOn(storage, "setItem")
-    second.save(run(0, true))
-    second.save(run(1))
+    expect(second.save(run(0, true))).toBe("skipped")
+    expect(second.save(run(1))).toBe("skipped")
     expect(write).not.toHaveBeenCalled()
     expect(storage.getItem(key)).toBe(ahead)
     expect(second.canContinue(run(1))).toBe(false)
@@ -123,10 +123,40 @@ describe("one run store per tab", () => {
   it("keeps memory and retries against the last successful write when storage fills", () => {
     const { first, storage } = twoTabs()
     vi.spyOn(storage, "setItem").mockImplementationOnce(() => { throw new Error("full") })
-    first.save(run(1))
+    expect(first.save(run(1))).toBe("failed")
     expect(first.canContinue(run(1))).toBe(true)
-    first.save(run(2))
+    expect(first.save(run(2))).toBe("saved")
     expect(JSON.parse(storage.getItem(key)!)).toMatchObject({ index: 2 })
+  })
+
+  it("reports failed completion and recovers when deletion works again", () => {
+    const { first, storage } = twoTabs()
+    first.save(run(4, true))
+    vi.spyOn(storage, "removeItem").mockImplementationOnce(() => { throw new Error("blocked") })
+    expect(first.save(run(5))).toBe("failed")
+    expect(first.save(run(5))).toBe("saved")
+    expect(storage.getItem(key)).toBeNull()
+  })
+
+  it("ignores the snapshot left on failed completion only in this tab and replaces it", () => {
+    const { first, second, storage } = twoTabs()
+    first.save(run(4, true))
+    vi.spyOn(storage, "removeItem").mockImplementationOnce(() => { throw new Error("blocked") })
+    first.save(run(5))
+    expect(second.open("ko", bank)?.index).toBe(4)
+    expect(first.open("ko", bank)).toBeNull()
+    expect(first.save(run(0))).toBe("saved")
+    expect(first.open("ko", bank)?.index).toBe(0)
+  })
+
+  it("resumes a different snapshot written after a failed completion", () => {
+    const { first, second, storage } = twoTabs()
+    first.save(run(4, true))
+    vi.spyOn(storage, "removeItem").mockImplementationOnce(() => { throw new Error("blocked") })
+    first.save(run(5))
+    second.open("ko", bank, true)
+    second.save(run(1))
+    expect(first.open("ko", bank)?.index).toBe(1)
   })
 
   it("resumes from temporary storage and replaces a broken snapshot on start", () => {

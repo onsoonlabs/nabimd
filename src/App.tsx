@@ -37,6 +37,7 @@ type Run = {
   day: string
   id: number
   lang: Lang
+  restored?: boolean
   skippedMixedIds?: string[]
   items: PracticeItem[]
   index: number
@@ -87,11 +88,13 @@ function practiceView(
   if (!run || !item) {
     return run && run.items.length === 0 ? { status: "empty" } : { status: "loading" }
   }
+  const result = run.results[run.index]
   return {
     status: "ready",
     item,
     sheetKey: `run-${run.id}-${run.index}-${item.problem.id}`,
-    passed: run.results[run.index]?.passed,
+    passed: result?.passed,
+    initialRetries: result?.passed === false ? result.retriesBefore + 1 : 0,
     position: { current: run.index + 1, total: run.items.length },
     isLast: run.index === run.items.length - 1,
     focusEditor,
@@ -118,6 +121,7 @@ function Shell({ route }: { route: Route }) {
   const blankPage = learning.blankPage === true
   const [consentOpen, setConsentOpen] = useState(() => readConsent() === null)
   const [run, setRun] = useState<Run | null>(null)
+  const [runSaveFailed, setRunSaveFailed] = useState(false)
   // History can revisit /done while a different set is in progress.
   const [completed, setCompleted] = useState<{ run: Run; after: LangProgress } | null>(null)
   const [single, setSingle] = useState<Single | null>(null)
@@ -180,7 +184,7 @@ function Shell({ route }: { route: Route }) {
   }, [lang, runStore])
 
   useEffect(() => {
-    if (run && run.lang === lang) runStore.save(run)
+    setRunSaveFailed(run?.lang === lang && runStore.save(run) === "failed")
   }, [lang, run, runStore])
 
   // Opens what the practice address asks for once the bank is ready: a new
@@ -218,6 +222,7 @@ function Shell({ route }: { route: Route }) {
     if (saved) {
       setRun({
         ...saved,
+        restored: true,
         id: sequence.current,
         lang,
         before: langProgress,
@@ -355,6 +360,7 @@ function Shell({ route }: { route: Route }) {
     navigate({ name: "practice", mark })
   }, [])
 
+  const learningTemporary = learningStore.isTemporary()
   return (
     <div className="rd">
       <AppHeader
@@ -367,9 +373,9 @@ function Shell({ route }: { route: Route }) {
           </>
         }
       />
-      {learningStore.isTemporary() && (
+      {(learningTemporary || runSaveFailed) && (
         <p role="alert" className="notice">
-          {t("book.temporary")}
+          {t(learningTemporary ? "book.temporary" : "practice.saveFailed")}
         </p>
       )}
       {learning.collection?.ids.length && !learning.collection.docs.length ? (
