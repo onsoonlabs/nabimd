@@ -136,22 +136,28 @@ export function createLearningStore(storage: KeyValueStorage) {
   let current = parseLearning(base)
   // Each unsaved change keeps the snapshot it was made on, so a deletion
   // drops the ones it invalidated and not those earned afterwards.
-  let pending: { change: LearningChange; on: string | null }[] = []
+  let pending: { change: LearningChange; on: string | null; setting: boolean }[] = []
   /** This tab's changes, saved or not, that no deletion has undone. */
-  let standing: LearningChange[] = []
+  let standing = new WeakSet<LearningChange>()
   // Reads can jump ahead of queued events. Follow the snapshots in event
   // order too, so a deletion still matches the work it invalidated.
   let eventBase = base
   let observedDeletion: string | null = null
 
+  function dropSetting() {
+    pending = pending.filter(({ setting }) => !setting)
+  }
+
   function adopt(raw: string | null) {
     if (raw === null) {
       pending = []
-      standing = []
+      standing = new WeakSet()
       eventBase = null
     }
     base = raw
-    current = pending.reduce((value, { change }) => change(value), parseLearning(raw))
+    const stored = parseLearning(raw)
+    if (stored.blankPage === current.blankPage) dropSetting()
+    current = pending.reduce((value, { change }) => change(value), stored)
     return current
   }
 
@@ -169,7 +175,7 @@ export function createLearningStore(storage: KeyValueStorage) {
       if (!delayed && invalidates) {
         const last = pending.map(({ on }) => on).lastIndexOf(eventBase)
         pending = pending.slice(last + 1)
-        standing = pending.map(({ change }) => change)
+        standing = new WeakSet(pending.map(({ change }) => change))
         eventBase = null
         cleared = true
       }
@@ -178,8 +184,13 @@ export function createLearningStore(storage: KeyValueStorage) {
       observedDeletion = base
     } else if (event && event.oldValue === eventBase) {
       const next = event.newValue
+      // A queued mode change can already have been reversed in the latest snapshot.
+      const modeChanged = pending.some(({ setting, on }) => setting && on === eventBase) &&
+        parseLearning(event.oldValue).blankPage !== parseLearning(next).blankPage
+      if (modeChanged) dropSetting()
       pending = pending.map((entry) => entry.on === eventBase ? { ...entry, on: next } : entry)
       eventBase = next
+      if (modeChanged) return adopt(raw === undefined ? next : raw)
     }
     if (!cleared && (raw === undefined || raw === base)) return null
     // An unreadable store after a deletion: only later checks have a snapshot.
@@ -198,9 +209,13 @@ export function createLearningStore(storage: KeyValueStorage) {
     }
     const before = current
     current = change(before)
-    if (!pending.length) eventBase = base
-    pending.push({ change, on: base })
-    standing.push(change)
+    if (current !== before) {
+      const setting = before.blankPage !== current.blankPage
+      if (setting) dropSetting()
+      if (!pending.length) eventBase = base
+      pending.push({ change, on: base, setting })
+      standing.add(change)
+    }
     // Never overwrite a snapshot we couldn't read.
     if (raw !== undefined) {
       try {
@@ -218,7 +233,7 @@ export function createLearningStore(storage: KeyValueStorage) {
 
   /** Whether a change made here is still part of the learner's progress. */
   function stands(change: LearningChange) {
-    return standing.includes(change) && !(base !== null && read() === null)
+    return standing.has(change) && !(base !== null && read() === null)
   }
 
   function clear() {

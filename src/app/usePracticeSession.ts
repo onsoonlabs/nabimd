@@ -18,6 +18,11 @@ import { navigate, type Route } from "./routes"
 import { pickForMark, pickMixed, pickTodayFive } from "./selection"
 import type { BankState } from "./useBank"
 
+// Retried and credited checks must not retain the sheet's draft.
+function checkChange(lang: Lang, check: Parameters<typeof recordCheck>[2]): LearningChange {
+  return (current) => recordCheck(current, lang, check)
+}
+
 export function usePracticeSession(route: Route, bank: BankState, lang: Lang, savedLang: Lang) {
   const opening = useRef<string | undefined>(undefined)
   const credited = useRef<{ sheet: string; change: LearningChange }>(undefined)
@@ -62,7 +67,9 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang, sa
   }, [learningStore, resetRun])
 
   const onBlankPageChange = useCallback((blank: boolean) => {
-    const { before, after } = learningStore.update((current) => ({ ...current, blankPage: blank }))
+    const { before, after } = learningStore.update((current) =>
+      current.blankPage === blank ? current : { ...current, blankPage: blank },
+    )
     if (before !== learning) setReward(undefined)
     setLearning(after)
   }, [learning, learningStore])
@@ -149,7 +156,7 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang, sa
     // One pass per sheet, unless a deletion has undone it since.
     if (credited.current?.sheet !== sheet || !learningStore.stands(credited.current.change)) {
       const check = { problemId, marks: currentItem.marks, passed, at: Date.now() }
-      const change: LearningChange = (current) => recordCheck(current, lang, check)
+      const change = checkChange(lang, check)
       const { before, after } = learningStore.update(change)
       setLearning(after)
       if (passed) {
