@@ -146,21 +146,31 @@ export async function askModel(
   return null
 }
 
+type ReportFailure = (event: string, error: unknown, line?: SignaturePayload) => void
+
+export function logFailure(event: string, error: unknown, line?: SignaturePayload): string {
+  let message = error instanceof Error ? error.message : String(error)
+  if (line) {
+    for (const value of [line.id, line.message, line.initials]) {
+      if (value) message = message.replaceAll(value, "[redacted]")
+    }
+  }
+  console.error(JSON.stringify({ event, error: message }))
+  return message
+}
+
 export async function moderate(
   env: SignatureEnv,
-  line: Pick<CarvedLine, "id" | "initials" | "message">,
+  line: SignaturePayload,
   now: number,
+  report?: ReportFailure,
 ): Promise<Verdict | null> {
   let verdict: Verdict | null = null
   try {
     verdict = await askModel(env.AI, line)
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "signature_moderation_failed",
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    )
+    if (report) report("signature_moderation_failed", error, line)
+    else logFailure("signature_moderation_failed", error)
   }
   await env.NABIMD_DB.prepare(
     `UPDATE signatures
@@ -177,19 +187,37 @@ export async function moderate(
  * refused lines after 30 days. Lines still unsettled after five tries stay
  * pending: never shown to others, and kept so a person can look if they want.
  */
-export async function tidyBoard(env: SignatureEnv, now: number): Promise<void> {
-  const { results } = await env.NABIMD_DB.prepare(
-    `SELECT id, initials, message FROM signatures
+export async function tidyBoard(
+  env: SignatureEnv,
+  now: number,
+  report: ReportFailure,
+): Promise<void> {
+  try {
+    const { results } = await env.NABIMD_DB.prepare(
+      `SELECT id, initials, message FROM signatures
      WHERE status = 'pending' AND attempts < ? AND created_at <= ?
      ORDER BY created_at LIMIT 20`,
-  )
-    .bind(maxAttempts, now - 10 * 60)
-    .all<Pick<CarvedLine, "id" | "initials" | "message">>()
-  for (const line of results) await moderate(env, line, now)
+    )
+      .bind(maxAttempts, now - 10 * 60)
+      .all<SignaturePayload>()
+    for (const line of results) {
+      try {
+        await moderate(env, line, now, report)
+      } catch (error) {
+        report("signature_retry_update_failed", error, line)
+      }
+    }
+  } catch (error) {
+    report("signature_retry_list_failed", error)
+  }
 
-  await env.NABIMD_DB.prepare(
-    "DELETE FROM signatures WHERE status = 'rejected' AND created_at <= ?",
-  )
-    .bind(now - rejectedRetentionSeconds)
-    .run()
+  try {
+    await env.NABIMD_DB.prepare(
+      "DELETE FROM signatures WHERE status = 'rejected' AND created_at <= ?",
+    )
+      .bind(now - rejectedRetentionSeconds)
+      .run()
+  } catch (error) {
+    report("signature_cleanup_failed", error)
+  }
 }
