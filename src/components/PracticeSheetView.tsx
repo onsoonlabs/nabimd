@@ -29,6 +29,7 @@ import { useText } from "../i18n/useText"
 import { type LangProgress, markState } from "../progress/learning"
 import { markSlotsOf, puzzleCursor } from "../editor/markSlots"
 import { InlineCode } from "./InlineCode"
+import { focusOnMount } from "./focusOnMount"
 import { MarkdownKeys } from "./MarkdownKeys"
 import { type FlaggedSourceLines, MarkdownSourceEditor } from "./MarkdownSourceEditor"
 import { getPlatformFamily, resolveActionShortcut } from "./keyboardShortcut"
@@ -453,7 +454,14 @@ function ReviewSheet({
           {goal}
         </div>
         {sheet.answerShown ? (
-          <pre aria-label={t("practice.answer")} className="rd-answer" data-testid="rd-answer">
+          <pre
+            aria-label={t("practice.answer")}
+            className="rd-answer"
+            data-testid="rd-answer"
+            ref={focusOnMount}
+            role="region"
+            tabIndex={-1}
+          >
             <code>{target}</code>
           </pre>
         ) : null}

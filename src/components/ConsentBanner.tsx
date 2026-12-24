@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import {
   analyticsLoaded,
   loadAnalytics,
@@ -6,21 +6,35 @@ import {
   storeConsent,
 } from "../consent/consent"
 import { useText } from "../i18n/useText"
+import { focusOnMount } from "./focusOnMount"
 
 /**
  * The hub's cookie window as a React component (plan §4.6): necessary only,
  * accept all, or choose items. Closing without a choice on the first visit
  * stores "necessary only".
  */
-export function ConsentBanner({ onClose }: { onClose: () => void }) {
+export function ConsentBanner({ onClose, opener }: {
+  onClose: () => void
+  opener?: HTMLButtonElement
+}) {
   const { t } = useText()
   const titleId = useId()
   const bodyId = useId()
-  const [choosing, setChoosing] = useState(false)
+  const previous = useRef<HTMLElement | null>(null)
+  const [choosing, setChoosing] = useState<"keyboard" | "pointer" | null>(null)
   const [withdrawFailed, setWithdrawFailed] = useState(false)
   const [analytics, setAnalytics] = useState(
     () => readConsent()?.analytics === true,
   )
+
+  function close() {
+    const target = opener ?? previous.current
+    target?.focus()
+    if (document.activeElement?.closest(".rd-consent")) {
+      document.querySelector<HTMLElement>(".rd-logo")?.focus({ preventScroll: true })
+    }
+    onClose()
+  }
 
   const choose = (allow: boolean) => {
     const applied = storeConsent(allow)
@@ -37,18 +51,8 @@ export function ConsentBanner({ onClose }: { onClose: () => void }) {
       window.location.reload()
       return
     }
-    onClose()
+    close()
   }
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return
-      if (!readConsent()) storeConsent(false)
-      onClose()
-    }
-    document.addEventListener("keydown", onKey)
-    return () => document.removeEventListener("keydown", onKey)
-  }, [onClose])
 
   return (
     <section
@@ -57,8 +61,27 @@ export function ConsentBanner({ onClose }: { onClose: () => void }) {
       className="rd-consent"
       data-testid="consent"
       role="dialog"
+      onFocus={({ currentTarget, relatedTarget }) => {
+        if (currentTarget.contains(relatedTarget)) return
+        // An automatic banner has no opener. Never send a tap back into a text field.
+        previous.current =
+          relatedTarget instanceof HTMLButtonElement || relatedTarget instanceof HTMLAnchorElement
+            ? relatedTarget
+            : null
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return
+        event.stopPropagation()
+        if (!readConsent()) storeConsent(false)
+        close()
+      }}
     >
-      <h2 className="rd-consent__title" id={titleId}>
+      <h2
+        className="rd-consent__title"
+        id={titleId}
+        ref={opener ? focusOnMount : undefined}
+        tabIndex={-1}
+      >
         {t("consent.title")}
       </h2>
       <p className="rd-consent__body" id={bodyId}>
@@ -75,6 +98,7 @@ export function ConsentBanner({ onClose }: { onClose: () => void }) {
           </label>
           <label className="rd-consent__item">
             <input
+              autoFocus={choosing === "keyboard"}
               checked={analytics}
               data-testid="consent-stats"
               onChange={(event) => setAnalytics(event.target.checked)}
@@ -107,7 +131,7 @@ export function ConsentBanner({ onClose }: { onClose: () => void }) {
           <button
             aria-expanded={false}
             className="rd-btn rd-btn--ghost"
-            onClick={() => setChoosing(true)}
+            onClick={(event) => setChoosing(event.detail === 0 ? "keyboard" : "pointer")}
             type="button"
           >
             {t("consent.choose")}

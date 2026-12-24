@@ -31,6 +31,23 @@ async function openSheet(lang = "ko", doc?: string) {
   }
 }
 
+it("focuses the named answer once and leaves the editor next in tab order", async () => {
+  const user = userEvent.setup()
+  const { click, view, write } = await openSheet()
+  await click("check")
+  await click("check")
+  screen.getByTestId("show-answer").focus()
+  await user.keyboard("{Enter}")
+  const answer = screen.getByTestId("rd-answer")
+  expect(answer).toHaveFocus()
+  expect(answer).toHaveAccessibleName("정답 소스")
+  expect(answer.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull()
+  await user.tab()
+  expect(view.contentDOM).toHaveFocus()
+  write("draft")
+  expect(view.contentDOM).toHaveFocus()
+})
+
 it("keeps the fill text and slots editable after undo from a saved blank page", async () => {
   localStorage.setItem(LEARNING_STORAGE_KEY, JSON.stringify({ ...emptyProgress(), blankPage: true }))
   const { view, click } = await openSheet("ko", "ko-heading-moa-memo-readme")
