@@ -3,6 +3,7 @@ import type { Lang, TextKey } from "../i18n/text"
 import { type LangProgress, recordCheck } from "../progress/learning"
 import {
   createLearningStore,
+  type LearningChange,
   LEARNING_STORAGE_KEY,
   resolveLearningStorage,
 } from "../progress/learningStore"
@@ -19,7 +20,7 @@ import type { BankState } from "./useBank"
 
 export function usePracticeSession(route: Route, bank: BankState, lang: Lang) {
   const opening = useRef<string | undefined>(undefined)
-  const credited = useRef("")
+  const credited = useRef<{ sheet: string; change: LearningChange }>(undefined)
   const [reward, setReward] = useState<{ sheet: string; from: number }>()
   const [storage] = useState(resolveLearningStorage)
   const [runStore] = useState(() => createRunStore(storage))
@@ -50,12 +51,8 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang) {
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== LEARNING_STORAGE_KEY && event.key !== null) return
-      const next = learningStore.sync()
-      if (event.key === null || event.newValue === null) {
-        resetRun()
-        // A delayed deletion can predate the pass on the current single sheet.
-        if (next) credited.current = ""
-      }
+      const next = learningStore.sync(event)
+      if (event.key === null || event.newValue === null) resetRun()
       if (!next) return
       setReward(undefined)
       setLearning(next)
@@ -74,7 +71,6 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang) {
     const learningCleared = learningStore.clear()
     const runCleared = runStore.clear()
     if (runCleared) resetRun()
-    if (learningCleared || runCleared) credited.current = ""
     if (learningCleared) {
       setReward(undefined)
       setLearning(learningStore.current)
@@ -149,12 +145,14 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang) {
     if (!currentItem) return
     const { problemId, passed } = result
     playFeedbackSound(passed ? "matched" : "retry")
-    if (credited.current !== sheet) {
+    // One pass per sheet, unless a deletion has undone it since.
+    if (credited.current?.sheet !== sheet || !learningStore.stands(credited.current.change)) {
       const check = { problemId, marks: currentItem.marks, passed, at: Date.now() }
-      const { before, after } = learningStore.update((current) => recordCheck(current, lang, check))
+      const change: LearningChange = (current) => recordCheck(current, lang, check)
+      const { before, after } = learningStore.update(change)
       setLearning(after)
       if (passed) {
-        credited.current = sheet
+        credited.current = { sheet, change }
         setReward({ sheet, from: before.collection?.ids.length ?? 0 })
       }
     }
