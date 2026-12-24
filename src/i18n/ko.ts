@@ -310,6 +310,8 @@ export const ko = {
     "나라, 유입 경로, 화면별 방문 수를 합계로 센다. Cloudflare Web Analytics를 쓴다.",
   "consent.totals":
     "동의와 상관없이 날마다 화면을 연 횟수와 연습을 시작하고 마친 횟수만 합계로 센다. 누가 했는지는 남기지 않는다.",
+  "consent.withdrawFailed":
+    "방문 통계 동의를 철회하지 못했다. 같은 버튼을 다시 누르면 재시도한다.",
   "consent.reject": "필수만 허용",
   "consent.accept": "모두 동의",
   "consent.save": "선택한 대로 저장",

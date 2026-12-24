@@ -307,6 +307,8 @@ export const en: Readonly<Record<TextKey, string>> = {
     "Counts countries, referrers and screen views in aggregate, using Cloudflare Web Analytics.",
   "consent.totals":
     "Whatever you choose, only daily totals of pages opened and runs started and finished are counted, without recording who.",
+  "consent.withdrawFailed":
+    "Couldn’t withdraw consent for visitor statistics. Press the same button to try again.",
   "consent.reject": "Necessary only",
   "consent.accept": "Accept all",
   "consent.save": "Save my choices",
