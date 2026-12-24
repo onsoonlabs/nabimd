@@ -345,6 +345,8 @@ describe("Cloudflare worker", () => {
     expect(bind).toHaveBeenCalledWith(1_800_000_000)
   })
 
+  const privateMessage = '오늘 "연습"\\끝\n비밀'
+
   it.each([
     ["feedback deletion", 0, "feedback_cleanup_failed", 2],
     ["pending list", 1, "signature_retry_list_failed", 0],
@@ -352,33 +354,49 @@ describe("Cloudflare worker", () => {
     ["rejected deletion", 4, "signature_cleanup_failed", 2],
   ] as const)("continues daily work after a failed %s", async (_, before, event, checks) => {
     const rows = [
-      { id: "first-id", initials: "XYZ", message: "private line" },
+      { id: "first-id", initials: "XYZ", message: privateMessage },
       { id: "second-id", initials: "ABC", message: "another line" },
     ]
     const { env, run, prepare, bind, aiRun } = createEnv({ rows })
     const log = vi.spyOn(console, "error").mockImplementation(() => {})
     for (let i = 0; i < before; i++) run.mockResolvedValueOnce({})
-    run.mockRejectedValueOnce(new Error("database unavailable"))
+    const updating = event === "signature_retry_update_failed"
+    const error = updating ? "signature_write_failed" : "database unavailable"
+    run.mockRejectedValueOnce(new Error(updating ? JSON.stringify(rows[0]) : error))
 
-    await expect(worker.scheduled({} as ScheduledController, env)).rejects.toThrow("database unavailable")
+    await expect.soft(worker.scheduled({} as ScheduledController, env)).rejects.toThrow(new Error(error))
 
     expect(aiRun).toHaveBeenCalledTimes(checks)
     if (checks) expect(bind).toHaveBeenCalledWith("approved", expect.any(Number), "second-id")
     expect(prepare).toHaveBeenCalledWith(expect.stringContaining("DELETE FROM signatures"))
     expect(run).toHaveBeenCalledTimes(3 + checks)
-    expect(log.mock.calls).toEqual([[JSON.stringify({ event, error: "database unavailable" })]])
+    expect(log.mock.calls).toEqual([[JSON.stringify({ event, error })]])
+  })
+
+  it.each([
+    ["signature_insert_failed", 503],
+    ["signature_update_failed", 201],
+  ] as const)("logs only fixed values for %s", async (event, status) => {
+    const line = { id: "3f2b8a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b", initials: "XYZ", message: privateMessage }
+    const { env, run } = createEnv({ changes: 1 })
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    if (event === "signature_update_failed") run.mockResolvedValueOnce({})
+    run.mockRejectedValueOnce(new Error(JSON.stringify(line)))
+
+    expect((await worker.fetch(signatureRequest(line), env)).status).toBe(status)
+    expect(log.mock.calls).toEqual([[JSON.stringify({ event, error: "signature_write_failed" })]])
   })
 
   it("redacts the first moderation error and leaves the posted line pending", async () => {
     const id = "3f2b8a10-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
     const { env, bind, aiRun } = createEnv({
       changes: 1,
-      modelAnswer: new Error(`AI unavailable: XYZ private line ${id}`),
+      modelAnswer: new Error(`AI unavailable: XYZ ${JSON.stringify(privateMessage.replace("\n", ""))} ${id}`),
     })
     const log = vi.spyOn(console, "error").mockImplementation(() => {})
 
     const response = await worker.fetch(
-      signatureRequest({ id, initials: "XYZ", message: "private line", website: "" }),
+      signatureRequest({ id, initials: "XYZ", message: privateMessage, website: "" }),
       env,
     )
 
@@ -387,23 +405,28 @@ describe("Cloudflare worker", () => {
     expect(bind).toHaveBeenCalledWith(null, expect.any(Number), id)
     expect(log.mock.calls).toEqual([[JSON.stringify({
       event: "signature_moderation_failed",
-      error: "AI unavailable: [redacted] [redacted] [redacted]",
+      error: "signature_model_failed",
     })]])
   })
 
   it("reports daily model failures without logging the line and still counts the attempt", async () => {
-    const { env, bind } = createEnv({
-      rows: [{ id: "first-id", initials: "XYZ", message: "private line" }],
-      modelAnswer: new Error("AI unavailable: XYZ private line first-id"),
+    const { env, bind, aiRun, run } = createEnv({
+      rows: [
+        { id: "first-id", initials: "XYZ", message: privateMessage },
+        { id: "second-id", initials: "ABC", message: "another line" },
+      ],
     })
+    aiRun.mockRejectedValueOnce(new Error(`AI unavailable: XYZ ${JSON.stringify(privateMessage)} first-id`))
     const log = vi.spyOn(console, "error").mockImplementation(() => {})
 
-    await expect(worker.scheduled({} as ScheduledController, env)).rejects.toThrow("AI unavailable")
+    await expect.soft(worker.scheduled({} as ScheduledController, env)).rejects.toThrow(new Error("signature_model_failed"))
 
     expect(bind).toHaveBeenCalledWith(null, expect.any(Number), "first-id")
+    expect(bind).toHaveBeenCalledWith("approved", expect.any(Number), "second-id")
+    expect(run).toHaveBeenCalledTimes(5)
     expect(log.mock.calls).toEqual([[JSON.stringify({
       event: "signature_moderation_failed",
-      error: "AI unavailable: [redacted] [redacted] [redacted]",
+      error: "signature_model_failed",
     })]])
   })
 

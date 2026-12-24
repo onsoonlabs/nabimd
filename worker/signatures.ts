@@ -146,15 +146,10 @@ export async function askModel(
   return null
 }
 
-type ReportFailure = (event: string, error: unknown, line?: SignaturePayload) => void
+type ReportFailure = (event: string, error: unknown) => void
 
-export function logFailure(event: string, error: unknown, line?: SignaturePayload): string {
-  let message = error instanceof Error ? error.message : String(error)
-  if (line) {
-    for (const value of [line.id, line.message, line.initials]) {
-      if (value) message = message.replaceAll(value, "[redacted]")
-    }
-  }
+export function logFailure(event: string, error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
   console.error(JSON.stringify({ event, error: message }))
   return message
 }
@@ -163,14 +158,13 @@ export async function moderate(
   env: SignatureEnv,
   line: SignaturePayload,
   now: number,
-  report?: ReportFailure,
+  report: ReportFailure = logFailure,
 ): Promise<Verdict | null> {
   let verdict: Verdict | null = null
   try {
     verdict = await askModel(env.AI, line)
-  } catch (error) {
-    if (report) report("signature_moderation_failed", error, line)
-    else logFailure("signature_moderation_failed", error, line)
+  } catch {
+    report("signature_moderation_failed", "signature_model_failed")
   }
   await env.NABIMD_DB.prepare(
     `UPDATE signatures
@@ -203,8 +197,8 @@ export async function tidyBoard(
     for (const line of results) {
       try {
         await moderate(env, line, now, report)
-      } catch (error) {
-        report("signature_retry_update_failed", error, line)
+      } catch {
+        report("signature_retry_update_failed", "signature_write_failed")
       }
     }
   } catch (error) {
