@@ -81,8 +81,18 @@ export function formatted(source: string, t: Translate) {
       if (!refs.has(node.identifier)) refs.set(node.identifier, node.url)
       return false
     }
-    if (!("children" in node) || node.children.length === 0) return true
+    if (!("children" in node)) return true
+    if (node.children.length === 0 && node.type !== "footnoteDefinition") return true
     node.children = node.children.filter(keepContent)
+    if (node.type === "footnoteDefinition") {
+      const label = "[" + (node.label ?? node.identifier) + "]"
+      const first = node.children[0]
+      if (first?.type === "paragraph") {
+        first.children.unshift({ type: "text", value: label + " " })
+      } else {
+        node.children.unshift({ type: "paragraph", children: [{ type: "text", value: label }] })
+      }
+    }
     return node.children.length > 0
   }
   root.children = root.children.filter(keepContent)
@@ -113,6 +123,10 @@ export function formatted(source: string, t: Translate) {
         return tag("h" + node.depth, children())
       case "paragraph":
         return tag("p", children())
+      case "footnoteReference":
+        return tag("sup", text("[" + (node.label ?? node.identifier) + "]"))
+      case "footnoteDefinition":
+        return children("\n\n")
       case "strong":
         return tag("strong", children())
       case "emphasis":

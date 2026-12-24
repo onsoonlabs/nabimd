@@ -36,6 +36,41 @@ it.each([
   expect(formatted(source, t).plain).toBe(expected)
 })
 
+it.each([
+  [
+    "A[^x] B[^y]\n\n[^y]: Y\n\n[^x]: X",
+    "A[x] B[y]\n\n[y] Y\n\n[x] X",
+    "<p>A<sup>[x]</sup> B<sup>[y]</sup></p><p>[y] Y</p><p>[x] X</p>",
+  ],
+  [
+    "A[^X] B[^x] [^z]\n\n[^X]: Note",
+    "A[X] B[x] [^z]\n\n[X] Note",
+    "<p>A<sup>[X]</sup> B<sup>[x]</sup> [^z]</p><p>[X] Note</p>",
+  ],
+  [
+    "[^n]: **One**\n\n    Two\n\n    - Three",
+    "[n] One\n\nTwo\n\n• Three",
+    "<p>[n] <strong>One</strong></p><p>Two</p><ul><li><p>Three</p></li></ul>",
+  ],
+  [
+    "A[^<&>]\n\n[^<&>]: Note",
+    "A[<&>]\n\n[<&>] Note",
+    "<p>A<sup>[&lt;&amp;&gt;]</sup></p><p>[&lt;&amp;&gt;] Note</p>",
+  ],
+  [
+    "[^a]: - Item\n\n[^b]:",
+    "[a]\n\n• Item\n\n[b]",
+    "<p>[a]</p><ul><li><p>Item</p></li></ul><p>[b]</p>",
+  ],
+  [
+    "[^t]: | A |\n    | --- |\n    | B |",
+    "[t]\n\nA\nB",
+    "<p>[t]</p><table><tr><th>A</th></tr><tr><td>B</td></tr></table>",
+  ],
+])("preserves footnote labels and blocks for %s", (source, plain, html) => {
+  expect(formatted(source, t)).toEqual({ plain, html })
+})
+
 it("resolves references from nested blocks in document order in both formats", () => {
   const { plain, html } = formatted(
     "[Docs][ref] and [Help][faq]\n\n> [ref]: https://example.com/docs\n\n" +
