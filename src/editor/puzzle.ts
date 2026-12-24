@@ -15,13 +15,14 @@ const extraKeys: Partial<Record<MarkId, string>> = {
   "unordered-list": "-",
 }
 
-export function puzzleKeys(marks: readonly MarkId[]) {
+export function puzzleKeys(marks: readonly MarkId[], highlight?: string) {
   const keys = new Set([...marks.map((mark) => extraKeys[mark]).join("")])
+  if (highlight === "~") keys.add("~")
   for (const key of "#*->[]()") {
     if (keys.size >= 8) break
     keys.add(key)
   }
-  return [..."#*->![]()`|x1234."].filter((key) => keys.has(key))
+  return [..."#*->![]()~`|x1234."].filter((key) => keys.has(key))
 }
 
 export type Cell = { offset: number; value: string; need?: string; extra?: boolean }
@@ -31,22 +32,27 @@ export type Cell = { offset: number; value: string; need?: string; extra?: boole
 export function tiles(expected: string, typed: string, correcting: boolean): Cell[] {
   const cells: Cell[] = []
   let offset = 0
+  // Keep CodeMirror's UTF-16 offsets, but put a whole code point in each tile.
+  const current = () => String.fromCodePoint(typed.codePointAt(offset)!)
+  function addExtra() {
+    const value = current()
+    cells.push({ offset, value, extra: true })
+    offset += value.length
+  }
   for (let i = 0; i < expected.length; i++) {
     const need = expected[i]!
     if (correcting) {
-      while (typed[offset] && !expected.includes(typed[offset]!, i)) {
-        cells.push({ offset, value: typed[offset++]!, extra: true })
-      }
+      while (offset < typed.length && !expected.includes(current(), i)) addExtra()
     }
-    const value = typed[offset] ?? ""
+    const value = offset < typed.length ? current() : ""
     if (!value || (correcting && value !== need)) {
       cells.push({ offset, value: "", need })
     } else {
       cells.push({ offset, value })
-      offset++
+      offset += value.length
     }
   }
-  while (offset < typed.length) cells.push({ offset, value: typed[offset++]!, extra: true })
+  while (offset < typed.length) addExtra()
   return cells
 }
 
@@ -55,7 +61,8 @@ export function repair(expected: string, typed: string) {
   const extra = cells.find((cell) => cell.extra)
   const missing = cells.filter((cell) => cell.need)
   return {
-    offset: extra ? extra.offset + 1 : (missing[0]?.offset ?? typed.length),
+    offset: extra ? extra.offset + extra.value.length : (missing[0]?.offset ?? typed.length),
+    deleteLength: extra?.value.length ?? 0,
     key: extra ? "delete" : missing[0]?.need,
     count: extra ? cells.filter((cell) => cell.extra).length : missing.length,
   }

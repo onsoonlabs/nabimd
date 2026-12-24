@@ -242,6 +242,7 @@ export const en: Readonly<Record<TextKey, string>> = {
   "practice.editor": "Your Markdown",
   "practice.mine": "What you wrote",
   "practice.lastCheck": "This is how your last check renders. Compare it with the goal above.",
+  "practice.previewTooLarge": "Preview omitted because the tables contain more than 10,000 cells.",
   "practice.expandGoal": "Select “{button}” to see the whole goal.",
   "practice.answer": "Answer source",
   "practice.loading": "Loading documents…",
@@ -274,6 +275,7 @@ export const en: Readonly<Record<TextKey, string>> = {
   "verdict.tabHint": "Tab moves to the next spot.",
   "hint.marks": "Marks to use: {marks}",
 
+  "engine.close-tilde-fence": "Close the code block with ~~~ on its own line.",
   "engine.list-bullet-space":
     "Put one space after each bullet marker, for example `- Item`.",
   "engine.list-number-space":

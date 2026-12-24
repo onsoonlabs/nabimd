@@ -207,7 +207,7 @@ function decorate(state: Omit<SlotState, "decorations">, head: number, doc: Text
       const cells = tiles(slot.expected!, doc.sliceString(slot.from, slot.to), flagged)
       const inside = head >= slot.from && head <= slot.to
       const selected =
-        cells.find((cell) => cell.extra && cell.offset + 1 === head - slot.from) ??
+        cells.find((cell) => cell.extra && cell.offset + cell.value.length === head - slot.from) ??
         cells.find((cell) => cell.offset === head - slot.from) ??
         cells.at(-1)
       for (const cell of cells) {
@@ -224,7 +224,7 @@ function decorate(state: Omit<SlotState, "decorations">, head: number, doc: Text
           .join(" ")
         ranges.push(
           cell.value
-            ? Decoration.mark({ class: classes }).range(from, from + 1)
+            ? Decoration.mark({ class: classes }).range(from, from + cell.value.length)
             : Decoration.widget({ side: 1, widget: new EmptySlotWidget(classes) }).range(from),
         )
       }
@@ -269,7 +269,18 @@ const slotSource = Facet.define<MarkdownBlankGuideSource, MarkdownBlankGuideSour
 
 function align(state: EditorState, doc: string): MarkSlot[] {
   const source = state.facet(slotSource)
-  return (source && alignMarkSlots(doc, source)) ?? []
+  const slots = (source && alignMarkSlots(doc, source)) ?? []
+  // Use the live opener for both the repair tiles and the completion check.
+  let opener: MarkSlot | undefined
+  for (const slot of slots) {
+    if (slot.expected !== "```") continue
+    if (!opener) opener = slot
+    else {
+      if (doc.slice(opener.from, opener.to) === "~~~") slot.expected = "~~~"
+      opener = undefined
+    }
+  }
+  return slots
 }
 
 const slotField = StateField.define<SlotState>({
@@ -483,9 +494,10 @@ export function applyPuzzleRepair(view: EditorView, key: string): void {
   if (help?.key !== key) return
   const { position } = help
   const deleting = key === "delete"
+  const from = position - help.deleteLength
   view.dispatch({
-    changes: deleting ? { from: position - 1, to: position } : { from: position, insert: key },
-    selection: { anchor: deleting ? position - 1 : position + key.length },
+    changes: deleting ? { from, to: position } : { from, insert: key },
+    selection: { anchor: deleting ? from : from + key.length },
     annotations: isolateHistory.of("full"),
     userEvent: deleting ? "delete.backward" : "input.type",
     scrollIntoView: true,

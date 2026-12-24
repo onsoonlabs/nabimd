@@ -66,6 +66,26 @@ async function solve(page: Page, lang: "ko" | "en") {
   await expect(page.getByTestId("next")).toBeVisible()
 }
 
+test("repairs a missing tilde fence with the highlighted key", async ({ page }) => {
+  await useLanguage(page, "ko")
+  const id = "ko-code-block-moa-build"
+  const target = banks.ko.find((item) => item.problem.id === id)!.problem.target.replaceAll("```", "~~~")
+  await page.goto("./practice?doc=" + id)
+  await replaceDraft(page, target.slice(0, -3))
+  const tilde = page.locator(".rd-keys").getByRole("button", { name: "~", exact: true })
+  await expect(tilde).toHaveCount(0)
+  await page.getByTestId("check").click()
+  await expect(page.getByTestId("rd-status")).toContainText("~~~")
+  for (let i = 0; i < 3; i++) {
+    await expect(tilde).toHaveAttribute("data-needed", "true")
+    await tilde.click()
+  }
+  await expect(tilde).toHaveCount(0)
+  await expect.poll(() => readDraft(page)).toBe(target)
+  await page.getByTestId("check").click()
+  await expect(page.getByTestId("next")).toBeVisible()
+})
+
 for (const lang of ["ko", "en"] as const) {
   test(lang + " repairs a missing closing fence with three backticks", async ({ page }) => {
     await useLanguage(page, lang)

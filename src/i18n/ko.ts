@@ -114,7 +114,7 @@ export const ko = {
   "guide.try": "이 기호 연습",
   "guide.list": "목록 기호 연습",
   "guide.more": "더 알아 둘 기호",
-  "guide.reference": "연습은 위의 열두 기호에서 한다.",
+  "guide.reference": "이 기호들은 예시로만 살펴본다. 따로 연습하는 장은 없다.",
   "guide.line-break": "줄바꿈",
   "alias.line-break": "줄 바꿈 엔터 개행 줄 나누기 역슬래시 공백 두 개 문단",
   "role.line-break": "한 문단 안에서 엔터를 한 번만 누르면 줄이 나뉘지 않는다. 줄 끝에 역슬래시나 공백 두 개를 쓰고 엔터를 누른다.",
@@ -246,6 +246,7 @@ export const ko = {
   "practice.editor": "내 마크다운",
   "practice.mine": "내가 쓴 것",
   "practice.lastCheck": "마지막으로 확인한 모습이다. 위의 목표와 비교한다.",
+  "practice.previewTooLarge": "표의 셀이 10,000개를 넘어 미리보기를 생략한다.",
   "practice.expandGoal": "‘{button}’를 누르면 목표 전체가 보인다.",
   "practice.answer": "정답 소스",
   "practice.loading": "문서를 불러오는 중이다.",
@@ -278,6 +279,7 @@ export const ko = {
   "verdict.tabHint": "Tab을 누르면 다음 자리로 간다.",
   "hint.marks": "쓸 기호: {marks}",
 
+  "engine.close-tilde-fence": "코드 아래에 ~~~ 를 써서 코드 블록을 닫는다.",
   "engine.list-bullet-space":
     "목록 기호 뒤에는 공백 하나를 둔다. 예: `- 항목`",
   "engine.list-number-space": "번호 뒤에는 공백 하나를 둔다. 예: `1. 단계`",

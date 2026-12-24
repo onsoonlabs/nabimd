@@ -23,7 +23,7 @@ export function MarkdownKeys({
 }) {
   const { t } = useText()
   const [numbers, setNumbers] = useState(false)
-  const keys = puzzleKeys(marks)
+  const keys = puzzleKeys(marks, highlight)
   const split = keys.length > 8
   const visible = !split ? keys : keys.filter((key) => /[0-9.]/.test(key) === numbers)
   const alternate = split && highlight && keys.includes(highlight) && !visible.includes(highlight)

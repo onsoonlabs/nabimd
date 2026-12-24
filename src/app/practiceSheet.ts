@@ -1,6 +1,6 @@
+import type { Nodes, Root } from "mdast"
 import { useCallback, useMemo, useRef, useState } from "react"
 import type { GradableProblem } from "../content/types"
-import { blankSourceForItem } from "./focusSlots"
 import type { FlaggedLineRange } from "../editor/flaggedLine"
 import type { MarkdownBlankGuideSource } from "../editor/markdownBlankGuides"
 import { alignMarkSlots } from "../editor/markSlots"
@@ -8,6 +8,8 @@ import { evaluateProblem } from "../engine/evaluateProblem"
 import { createEvaluationContext } from "../engine/evaluationContext"
 import { diagnoseMatchFailure } from "../engine/matchDiagnostics"
 import type { EngineMessageKey, MatchFailure, MatchFailureItem } from "../engine/types"
+import { TABLE_CELL_LIMIT } from "./convert"
+import { blankSourceForItem } from "./focusSlots"
 import type { PracticeItem } from "./practiceItem"
 
 /** Failed checks on one document before "정답 보기" appears (plan §4.1). */
@@ -26,11 +28,12 @@ export type SheetVerdict =
       kind: "retry"
       /** The last check, until the learner resets or undoes the draft. */
       source: string | null
+      previewTooLarge: boolean
       /** Grows with every check so the editor can re-flag the same line. */
       id: number
       /** The authored feedback, used when the engine gives no key. */
       message: string
-      messageKey?: EngineMessageKey
+      messageKey?: EngineMessageKey | "close-tilde-fence"
       /** 1-based source lines the first failed check points at, when known. */
       lines: FlaggedLineRange | null
       /**
@@ -47,6 +50,19 @@ export type SheetVerdict =
       nonDefaultStart?: boolean
       reviews: readonly string[]
     }
+
+function exceedsPreviewLimit(root: Root): boolean {
+  let cells = 0
+  function visit(node: Nodes): boolean {
+    if (node.type === "table") {
+      // GFM pads each body row to the header width when creating HTML.
+      cells += node.children[0]!.children.length * node.children.length
+      return cells > TABLE_CELL_LIMIT
+    }
+    return "children" in node && node.children.some(visit)
+  }
+  return visit(root)
+}
 
 function lineNumberAt(source: string, offset: number): number {
   let line = 1
@@ -76,16 +92,18 @@ function missingClosingFence(
   const fences = slots?.filter((slot) => slot.markers === "```")
   const open = fences?.find((slot) => lineNumberAt(draft, slot.from) === first)
   const close = fences?.find((slot) => lineNumberAt(draft, slot.from) === last)
-  if (!open || !close || close.from !== close.to) return null
+  if (!open || !close) return null
   const marker = draft.slice(open.from, open.to)
   if (marker !== open.expected && marker !== "~~~") return null
+  const typed = draft.slice(close.from, close.to)
+  if (typed && (marker !== "~~~" || (typed !== "~" && typed !== "~~"))) return null
 
   // Only collapse additional failures if closing this block resolves them.
   if (evaluation.failures.length > 1) {
-    const closed = draft.slice(0, close.from) + marker + draft.slice(close.from)
+    const closed = draft.slice(0, close.from) + marker + draft.slice(close.to)
     if (evaluateProblem(problem, closed).status !== "matched") return null
   }
-  return { failure, line: { from: last, to: last } }
+  return { failure, marker, line: { from: last, to: last } }
 }
 
 /**
@@ -223,7 +241,8 @@ export function usePracticeSheet(
 
   const check = useCallback(() => {
     const draft = draftRef.current
-    const evaluation = evaluateProblem(problem, draft)
+    const context = createEvaluationContext(draft)
+    const evaluation = evaluateProblem(problem, context)
     verdictCount.current += 1
     const id = verdictCount.current
     setHintStep(0)
@@ -241,7 +260,7 @@ export function usePracticeSheet(
         id,
         source: draft,
         nonDefaultStart: item.marks.includes("ordered-list") &&
-          createEvaluationContext(draft).blocks.some(
+          context.blocks.some(
             (node) => node.type === "list" && node.ordered && node.start !== 1,
           ),
         reviews: evaluation.reviewItems.slice(0, REVIEWS_SHOWN).map((review) => review.message),
@@ -249,13 +268,15 @@ export function usePracticeSheet(
       return
     }
     const closing = startedBlank ? null : missingClosingFence(problem, evaluation, draft, guides)
+    const feedback = closing?.failure ?? evaluation
     setRetries((count) => count + 1)
     setVerdict({
       kind: "retry",
       id,
       source: draft.trim() ? draft : null,
-      message: closing ? closing.failure.message : evaluation.message,
-      messageKey: closing ? closing.failure.messageKey : evaluation.messageKey,
+      previewTooLarge: exceedsPreviewLimit(context.root),
+      message: feedback.message,
+      messageKey: closing?.marker === "~~~" ? "close-tilde-fence" : feedback.messageKey,
       lines: closing?.line ?? failureLines(problem, evaluation, draft),
       failedLines: closing ? [closing.line] : allFailureLines(problem, evaluation, draft),
     })

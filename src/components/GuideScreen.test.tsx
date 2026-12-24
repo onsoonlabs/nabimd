@@ -73,6 +73,9 @@ it.each(["ko", "en"] as const)("searches the reference section in %s", (lang) =>
       expect(screen.queryByRole("status")).toBeNull()
       expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument()
       expect(screen.queryByRole("link")).toBeNull()
+      if (lang === "ko") {
+        expect(screen.getByText("이 기호들은 예시로만 살펴본다. 따로 연습하는 장은 없다.")).toBeInTheDocument()
+      }
     }
   }
   search("\\")
