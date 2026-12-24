@@ -17,12 +17,18 @@ export function ConsentBanner({ onClose }: { onClose: () => void }) {
   const titleId = useId()
   const bodyId = useId()
   const [choosing, setChoosing] = useState(false)
+  const [withdrawFailed, setWithdrawFailed] = useState(false)
   const [analytics, setAnalytics] = useState(
     () => readConsent()?.analytics === true,
   )
 
   const choose = (allow: boolean) => {
-    storeConsent(allow)
+    const applied = storeConsent(allow)
+    if (!allow && !applied) {
+      setWithdrawFailed(true)
+      return
+    }
+    setWithdrawFailed(false)
     if (allow) {
       loadAnalytics()
     } else if (analyticsLoaded()) {
@@ -82,6 +88,11 @@ export function ConsentBanner({ onClose }: { onClose: () => void }) {
           <p className="rd-consent__note">{t("consent.totals")}</p>
         </div>
       ) : null}
+      {withdrawFailed && (
+        <p className="rd-consent__note" role="alert">
+          {t("consent.withdrawFailed")}
+        </p>
+      )}
       <div className="rd-consent__actions">
         {choosing ? (
           <button

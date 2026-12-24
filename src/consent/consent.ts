@@ -31,15 +31,25 @@ export function readConsent(): Consent | null {
   return null
 }
 
-export function storeConsent(analytics: boolean) {
+export function storeConsent(analytics: boolean): boolean {
   try {
     window.localStorage.setItem(
       CONSENT_STORAGE_KEY,
       JSON.stringify({ v: 1, analytics } satisfies Consent),
     )
   } catch {
-    // Without storage the banner asks again next visit.
+    // Check the effective choice even when storage rejects the write.
   }
+  if (readConsent()?.analytics === analytics) return true
+  if (analytics) return false
+
+  // A missing choice keeps the beacon off and prompts again next visit.
+  try {
+    window.localStorage.removeItem(CONSENT_STORAGE_KEY)
+  } catch {
+    // Removal can be blocked even when there was no prior consent.
+  }
+  return readConsent()?.analytics !== true
 }
 
 type BeaconWindow = Window & { __cfBeacon?: unknown }
