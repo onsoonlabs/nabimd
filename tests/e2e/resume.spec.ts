@@ -73,6 +73,42 @@ test("returning home after a pass keeps all five answers and first tries", async
   await expect(page.getByTestId("done-facts")).toContainText("한 번에 통과한 장: 5장")
 })
 
+test("Forward shows the same completed five after Back and a new pass", async ({ page }) => {
+  for (const n of [2, 3, 4, 5]) {
+    await expect(page.getByTestId("run-progress")).toContainText(n + "/5")
+    await passCurrent(page)
+    await page.getByTestId("next").click()
+  }
+  const sources = page.getByTestId("done-cards").locator(".rd-done__source > code")
+  await expect(sources).toHaveCount(5)
+  const answers = await sources.allTextContents()
+  const facts = await page.getByTestId("done-facts").innerText()
+
+  await page.goBack()
+  await expect(page.getByTestId("run-progress")).toContainText("1/5")
+  await passCurrent(page)
+  await page.goForward()
+  await expect(sources).toHaveText(answers)
+  await expect(page.getByTestId("done-facts")).toHaveText(facts, { useInnerText: true })
+  await expect(page.getByTestId("carve-form")).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByTestId("done")).toContainText("오늘의 다섯 장을 끝내면 여기에 정리된다.")
+  await expect(page.getByTestId("carve-form")).toHaveCount(0)
+})
+
+test("Back from home offers Next for the sheet just passed", async ({ page }) => {
+  await passCurrent(page)
+  const id = await currentProblemId(page)
+  await page.getByRole("link", { name: "Nabi Markdown 홈" }).click()
+  await page.goBack()
+  await expect(page.getByTestId("run-progress")).toContainText("2/5")
+  expect(await currentProblemId(page)).toBe(id)
+  await page.getByTestId("next").click()
+  await expect(page.getByTestId("run-progress")).toContainText("3/5")
+  await expect(page.getByTestId("rd-editor")).toBeVisible()
+})
+
 test("checking in a lagging tab keeps the third sheet and resumes it from home", async ({ page, context }) => {
   const other = await context.newPage()
   await other.goto("./practice")

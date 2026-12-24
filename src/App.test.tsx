@@ -4,7 +4,10 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { koCards, koCardsByMark } from "./content/ko"
 import { LANG_STORAGE_KEY } from "./i18n/text"
+import { reportUsage } from "./usage/reportUsage"
 import { App } from "./App"
+
+vi.mock("./usage/reportUsage", () => ({ reportUsage: vi.fn() }))
 
 const listCard = koCardsByMark.list[0]!.problem
 const quoteCard = koCardsByMark.blockquote[0]!.problem
@@ -37,7 +40,15 @@ async function renderReady(path = "/") {
   })
 }
 
+async function passCurrent(user: ReturnType<typeof userEvent.setup>) {
+  const id = screen.getByTestId("practice").getAttribute("data-problem-id")
+  replaceDraft(koCards.find(({ problem }) => problem.id === id)!.problem.target)
+  await user.click(screen.getByTestId("check"))
+  expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "pass")
+}
+
 beforeEach(() => {
+  vi.mocked(reportUsage).mockClear()
   window.localStorage.setItem(LANG_STORAGE_KEY, "ko")
 })
 
@@ -197,6 +208,76 @@ describe("practice", () => {
     })
   })
 
+  it("credits both passes when reopening the same mark from home", async () => {
+    const user = userEvent.setup()
+    await renderReady("/")
+    const openHeading = async () => {
+      const map = within(screen.getByTestId("mark-map"))
+      await user.click(map.getByRole("button", { name: /제목/ }))
+      await waitFor(editorView)
+      return screen.getByTestId("practice").getAttribute("data-problem-id")
+    }
+    const first = await openHeading()
+    await passCurrent(user)
+    await user.click(screen.getByRole("link", { name: "Nabi Markdown 홈" }))
+    const second = await openHeading()
+    await passCurrent(user)
+
+    expect(JSON.parse(localStorage.getItem("nabimd.learning.v1")!)).toMatchObject({
+      ko: { marks: { heading: { tries: 2, passes: 2 } } },
+      collection: { docs: [`ko:${first}`, `ko:${second}`] },
+    })
+    expect(second).not.toBe(first)
+  })
+
+  it("credits the same linked document again on browser Back from home", async () => {
+    const user = userEvent.setup()
+    await renderReady(`/practice?doc=${listCard.id}`)
+    await passCurrent(user)
+    await user.click(screen.getByRole("link", { name: "Nabi Markdown 홈" }))
+    expect(screen.getByTestId("mark-map")).toBeInTheDocument()
+    act(() => window.history.back())
+    await waitFor(editorView)
+    expect(screen.getByTestId("practice")).toHaveAttribute("data-problem-id", listCard.id)
+    await passCurrent(user)
+
+    expect(JSON.parse(localStorage.getItem("nabimd.learning.v1")!)).toMatchObject({
+      ko: { marks: { "unordered-list": { tries: 2, passes: 2 } } },
+    })
+  })
+
+  it("keeps one credited editor across guide and collection dialogs", async ({ onTestFinished }) => {
+    // jsdom lacks the modal dialog methods.
+    const proto = HTMLDialogElement.prototype
+    if (!proto.showModal) {
+      proto.showModal = function () { this.open = true }
+      proto.close = function () {
+        this.open = false
+        this.dispatchEvent(new Event("close"))
+      }
+      onTestFinished(() => {
+        Reflect.deleteProperty(proto, "showModal")
+        Reflect.deleteProperty(proto, "close")
+      })
+    }
+    const user = userEvent.setup()
+    await renderReady(`/practice?doc=${listCard.id}`)
+    await passCurrent(user)
+    const editor = editorView()
+    for (const name of ["기호 사전", "나비 도감"]) {
+      await user.click(screen.getByRole("link", { name }))
+      const dialog = screen.getByRole("dialog", { name })
+      await user.click(within(dialog).getByRole("button", { name: "닫기" }))
+      expect(dialog).not.toBeInTheDocument()
+      expect(editorView()).toBe(editor)
+    }
+    replaceDraft("")
+    await passCurrent(user)
+    expect(JSON.parse(localStorage.getItem("nabimd.learning.v1")!)).toMatchObject({
+      ko: { marks: { "unordered-list": { tries: 1, passes: 1 } } },
+    })
+  })
+
   it("goes back home with the browser's back button", async () => {
     const user = userEvent.setup()
     await renderReady("/")
@@ -209,6 +290,63 @@ describe("practice", () => {
     await waitFor(() => {
       expect(screen.getByTestId("mark-map")).toBeInTheDocument()
     })
+  })
+
+  it("keeps the completed five on Forward after starting another set with Back", async () => {
+    const user = userEvent.setup()
+    await renderReady("/practice")
+    for (let i = 0; i < 5; i++) {
+      await passCurrent(user)
+      await user.click(screen.getByTestId("next"))
+    }
+    const cards = screen.getByTestId("done-cards").textContent
+    const facts = screen.getByTestId("done-facts").textContent
+
+    act(() => window.history.back())
+    expect(await screen.findByTestId("run-progress")).toHaveTextContent("1/5")
+    await passCurrent(user)
+    act(() => window.history.forward())
+    expect((await screen.findByTestId("done-cards")).textContent).toBe(cards)
+    expect(screen.getByTestId("done-facts").textContent).toBe(facts)
+    expect(screen.getByTestId("carve-form")).toBeInTheDocument()
+
+    act(() => window.history.back())
+    expect(await screen.findByTestId("next")).toBeEnabled()
+    act(() => window.history.forward())
+    expect((await screen.findByTestId("done-cards")).textContent).toBe(cards)
+    expect(vi.mocked(reportUsage).mock.calls).toEqual([
+      ["run_start"], ["run_complete"], ["run_start"],
+    ])
+
+    await user.click(screen.getByTestId("settings"))
+    await user.click(screen.getByTestId("clear-progress"))
+    await user.click(screen.getByTestId("clear-progress-confirm"))
+    expect(screen.queryByTestId("done-cards")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("carve-form")).not.toBeInTheDocument()
+  })
+
+  it("offers Next on Back and Forward to a passed sheet without restarting", async () => {
+    const user = userEvent.setup()
+    await renderReady("/")
+    await user.click(screen.getByTestId("start-run"))
+    await screen.findByTestId("rd-editor")
+    await passCurrent(user)
+    await user.click(screen.getByRole("link", { name: "Nabi Markdown 홈" }))
+    act(() => window.history.back())
+    expect(await screen.findByTestId("run-progress")).toHaveTextContent("1/5")
+    expect(screen.getByTestId("next")).toBeEnabled()
+
+    act(() => window.history.back())
+    await screen.findByTestId("mark-map")
+    act(() => window.history.forward())
+    await user.click(await screen.findByTestId("next"))
+    expect(screen.getByTestId("run-progress")).toHaveTextContent("2/5")
+    await passCurrent(user)
+    await user.click(screen.getByTestId("another"))
+    expect(screen.getByTestId("run-progress")).toHaveTextContent("2/5")
+    expect(screen.queryByTestId("next")).not.toBeInTheDocument()
+    expect(screen.getByTestId("check")).toBeEnabled()
+    expect(vi.mocked(reportUsage).mock.calls).toEqual([["run_start"]])
   })
 })
 

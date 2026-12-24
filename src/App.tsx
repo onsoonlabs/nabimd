@@ -3,7 +3,7 @@ import type { MarkId } from "./app/marks"
 import type { PracticeItem } from "./app/practiceItem"
 import type { SheetResult } from "./app/practiceSheet"
 import { navigate, type Route, useRoute } from "./app/routes"
-import { pickForMark, pickTodayFive } from "./app/selection"
+import { pickForMark, pickTodayFive, RUN_SIZE } from "./app/selection"
 import { type BankState, useBank } from "./app/useBank"
 import { ButterflyIcon, CollectionScreen } from "./components/CollectionScreen"
 import { GuideScreen } from "./components/GuideScreen"
@@ -42,7 +42,6 @@ type Run = {
   lang: Lang
   items: PracticeItem[]
   index: number
-  resumedPassIndex?: number
   results: (SheetResult | { passed: true } | undefined)[]
   /** Progress when the bundle started; the summary shows what changed. */
   before: LangProgress
@@ -50,8 +49,8 @@ type Run = {
 
 /** One mark (or one linked document) practised open-endedly. */
 type Single = {
-  /** Which route and language this pick answers. */
-  key: string
+  /** Null after leaving practice. Keep the item for avoidance and language changes. */
+  key: string | null
   seq: number
   item: PracticeItem | null
 }
@@ -94,7 +93,7 @@ function practiceView(
     status: "ready",
     item,
     sheetKey: `run-${run.id}-${run.index}-${item.problem.id}`,
-    resumedPass: run.resumedPassIndex === run.index,
+    passed: run.results[run.index]?.passed,
     position: { current: run.index + 1, total: run.items.length },
     isLast: run.index === run.items.length - 1,
     focusEditor,
@@ -121,6 +120,8 @@ function Shell({ route }: { route: Route }) {
   const blankPage = learning.blankPage === true
   const [consentOpen, setConsentOpen] = useState(() => readConsent() === null)
   const [run, setRun] = useState<Run | null>(null)
+  // History can revisit /done while a different set is in progress.
+  const [completed, setCompleted] = useState<{ run: Run; after: LangProgress } | null>(null)
   const [single, setSingle] = useState<Single | null>(null)
   // Set when the learner advanced from the editor by keyboard, so the next
   // document's editor takes focus and typing carries on.
@@ -141,6 +142,7 @@ function Shell({ route }: { route: Route }) {
   const inRun = route.name === "practice" && !route.doc && !route.mark
   const resetRun = useCallback(() => {
     setRun(null)
+    setCompleted(null)
     credited.current = ""
     if (inRun) navigate({ name: "home" })
   }, [inRun])
@@ -178,6 +180,7 @@ function Shell({ route }: { route: Route }) {
     previousLang.current = lang
     runStore.clear()
     setRun(null)
+    setCompleted(null)
   }, [lang, runStore])
 
   useEffect(() => {
@@ -187,7 +190,11 @@ function Shell({ route }: { route: Route }) {
   // Opens what the practice address asks for once the bank is ready: a new
   // today's five, or one document for a mark or a linked id.
   useEffect(() => {
-    if (route.name !== "practice" || bank.status !== "ready") return
+    if (route.name !== "practice") {
+      if (single?.key) setSingle({ ...single, key: null })
+      return
+    }
+    if (bank.status !== "ready") return
     const langProgress = progressRef.current[lang]
     if (route.doc || route.mark) {
       const key = singleKey(lang, route)
@@ -202,7 +209,8 @@ function Shell({ route }: { route: Route }) {
         navigate({ name: "practice", mark }, { replace: true })
         return
       }
-      const item = linked ?? (mark ? pickForMark(bank.items, mark, langProgress) : null)
+      const avoid = single?.item ? [single.item.problem.id] : []
+      const item = linked ?? (mark ? pickForMark(bank.items, mark, langProgress, avoid) : null)
       sequence.current += 1
       setSingle({ key, seq: sequence.current, item })
       return
@@ -217,7 +225,6 @@ function Shell({ route }: { route: Route }) {
         id: sequence.current,
         lang,
         before: langProgress,
-        resumedPassIndex: saved.results[saved.index]?.passed ? saved.index : undefined,
       })
       return
     }
@@ -293,9 +300,14 @@ function Shell({ route }: { route: Route }) {
         return
       }
       if (!run) return
-      const nextIndex = run.index + 1
-      setRun({ ...run, index: nextIndex })
-      if (nextIndex >= run.items.length) {
+      const advanced = { ...run, index: run.index + 1 }
+      setRun(advanced)
+      if (
+        advanced.index === run.items.length &&
+        run.items.length === RUN_SIZE &&
+        run.results.every((result) => result?.passed)
+      ) {
+        setCompleted({ run: advanced, after: progressRef.current[run.lang] })
         reportUsage("run_complete")
         navigate({ name: "done" })
       }
@@ -320,16 +332,13 @@ function Shell({ route }: { route: Route }) {
     sequence.current += 1
     const results = [...run.results]
     results[run.index] = undefined
-    setRun({ ...run, id: sequence.current, items, results, resumedPassIndex: undefined })
+    setRun({ ...run, id: sequence.current, items, results })
   }, [bank, currentItem, inRun, lang, run])
 
   const startRun = useCallback((key?: string) => {
     opening.current = key
     if (key || !run || run.index >= run.items.length || !runStore.canContinue(run)) {
       setRun(null)
-    } else if (run.results[run.index]?.passed) {
-      // The editor unmounted on the way home. Offer Next just as on reload.
-      setRun({ ...run, resumedPassIndex: run.index })
     }
     navigate({ name: "practice" })
   }, [run, runStore])
@@ -398,6 +407,7 @@ function Shell({ route }: { route: Route }) {
         />
       ) : route.name === "practice" ? (
         <PracticeScreen
+          key={sheet}
           reward={
             earned?.length ? (
               <button className="reward" type="button" onClick={() => setPanel("collection")}>
@@ -422,12 +432,8 @@ function Shell({ route }: { route: Route }) {
         <DoneScreen
           onAgain={() => startRun()}
           onHome={() => navigate({ name: "home" })}
-          progress={progress[lang]}
-          summary={
-            run && run.lang === lang
-              ? { items: run.items, results: run.results, before: run.before }
-              : null
-          }
+          progress={completed?.after ?? progress[lang]}
+          summary={completed?.run.lang === lang ? completed.run : null}
         />
       )}
       {consentOpen ? <ConsentBanner onClose={closeConsent} /> : null}
