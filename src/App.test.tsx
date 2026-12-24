@@ -44,6 +44,8 @@ async function renderReady(path = "/") {
 }
 
 async function passCurrent(user: ReturnType<typeof userEvent.setup>) {
+  // The editor mounts in an effect, after the sheet itself is on screen.
+  await waitFor(editorView)
   const id = screen.getByTestId("practice").getAttribute("data-problem-id")
   replaceDraft(koCards.find(({ problem }) => problem.id === id)!.problem.target)
   await user.click(screen.getByTestId("check"))
@@ -341,7 +343,7 @@ describe("practice", () => {
     const items = koreanItems()
     const item = items.find(({ problem }) => problem.id === id)!
     expect(item.mixed).toBe(true)
-    const starter = editorView().state.doc.toString()
+    const starter = (await waitFor(editorView)).state.doc.toString()
     await user.click(screen.getByTestId("check"))
     expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "retry")
     await passCurrent(user)
@@ -354,7 +356,7 @@ describe("practice", () => {
     for (const round of [1, 2]) {
       await user.click(screen.getByRole("button", { name: item.problem.title + " 다시 쓰기" }))
       expect(await screen.findByTestId("practice")).toHaveAttribute("data-problem-id", id)
-      expect(editorView().state.doc.toString()).toBe(starter)
+      expect((await waitFor(editorView)).state.doc.toString()).toBe(starter)
       expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "idle")
       await passCurrent(user)
       const current = learning()
