@@ -30,6 +30,16 @@ it("explains unsupported cells and large inputs without truncation", () => {
   expect(convert("A".repeat(100001), false, true, t).error).toBe(t("convert.limit"))
   expect(convert("a\t".repeat(10000), true, true, t).error).toBe(t("convert.limit"))
 })
+it("counts emphasis and links inside table cells toward the nesting limit", () => {
+  // root (0), table, row, cell, link, strong nodes, text
+  const table = (levels: number) => {
+    const stars = "**".repeat(levels)
+    return `| title |\n| --- |\n| [${stars}word${stars}](/doc) |`
+  }
+  expect(convert(table(123), false, true, t).html).toContain("<strong>word</strong>")
+  expect(convert(table(124), false, true, t).error).toBe(t("convert.tooDeep"))
+})
+
 it("keeps the first number of an ordered list in both clipboard formats", () => {
   const { plain, html } = formatted("5. Review\n6. Publish", t)
   expect(plain).toBe("5. Review\n6. Publish")

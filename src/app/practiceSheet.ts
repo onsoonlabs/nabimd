@@ -1,4 +1,3 @@
-import type { Nodes, Root } from "mdast"
 import { useCallback, useMemo, useRef, useState } from "react"
 import type { GradableProblem } from "../content/types"
 import type { FlaggedLineRange } from "../editor/flaggedLine"
@@ -8,7 +7,7 @@ import { evaluateProblem } from "../engine/evaluateProblem"
 import { createEvaluationContext } from "../engine/evaluationContext"
 import { diagnoseMatchFailure } from "../engine/matchDiagnostics"
 import type { EngineMessageKey, MatchFailure, MatchFailureItem } from "../engine/types"
-import { TABLE_CELL_LIMIT } from "./convert"
+import { previewLimit, type PreviewLimit } from "./previewLimit"
 import { blankSourceForItem } from "./focusSlots"
 import type { PracticeItem } from "./practiceItem"
 
@@ -28,7 +27,7 @@ export type SheetVerdict =
       kind: "retry"
       /** The last check, until the learner resets or undoes the draft. */
       source: string | null
-      previewTooLarge: boolean
+      previewLimit?: PreviewLimit
       /** Grows with every check so the editor can re-flag the same line. */
       id: number
       /** The authored feedback, used when the engine gives no key. */
@@ -44,25 +43,13 @@ export type SheetVerdict =
     }
   | {
       kind: "pass"
+      previewLimit?: PreviewLimit
       id: number
       /** The draft that passed, kept for the side-by-side render. */
       source: string
       nonDefaultStart?: boolean
       reviews: readonly string[]
     }
-
-function exceedsPreviewLimit(root: Root): boolean {
-  let cells = 0
-  function visit(node: Nodes): boolean {
-    if (node.type === "table") {
-      // GFM pads each body row to the header width when creating HTML.
-      cells += node.children[0]!.children.length * node.children.length
-      return cells > TABLE_CELL_LIMIT
-    }
-    return "children" in node && node.children.some(visit)
-  }
-  return visit(root)
-}
 
 function lineNumberAt(source: string, offset: number): number {
   let line = 1
@@ -164,6 +151,7 @@ export function allFailureLines(
 export type SheetResult = {
   problemId: string
   passed: boolean
+  previewLimit?: PreviewLimit
   /** The draft that was checked. */
   source: string
   /** Failed checks on this document before this one. */
@@ -247,10 +235,12 @@ export function usePracticeSheet(
     const id = verdictCount.current
     setHintStep(0)
     const passed = evaluation.status === "matched"
+    const limit = previewLimit(context.root)
     onCheckedRef.current({
       problemId: problem.id,
       passed,
       source: draft,
+      previewLimit: limit,
       retriesBefore: retries,
     })
     if (evaluation.status === "matched") {
@@ -259,6 +249,7 @@ export function usePracticeSheet(
         kind: "pass",
         id,
         source: draft,
+        previewLimit: limit,
         nonDefaultStart: item.marks.includes("ordered-list") &&
           context.blocks.some(
             (node) => node.type === "list" && node.ordered && node.start !== 1,
@@ -274,7 +265,7 @@ export function usePracticeSheet(
       kind: "retry",
       id,
       source: draft.trim() ? draft : null,
-      previewTooLarge: exceedsPreviewLimit(context.root),
+      previewLimit: limit,
       message: feedback.message,
       messageKey: closing?.marker === "~~~" ? "close-tilde-fence" : feedback.messageKey,
       lines: closing?.line ?? failureLines(problem, evaluation, draft),

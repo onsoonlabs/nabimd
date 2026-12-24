@@ -117,11 +117,11 @@ function Instruction({
 function MyRenderPanel({
   source,
   retry,
-  previewTooLarge,
+  previewLimit,
 }: {
   source: string
   retry: boolean
-  previewTooLarge: boolean
+  previewLimit: SheetVerdict["previewLimit"]
 }) {
   const { t } = useText()
   const headingId = useId()
@@ -131,7 +131,7 @@ function MyRenderPanel({
       <h2 className="rd-panel__title" id={headingId}>
         {t("practice.mine")}
       </h2>
-      {retry && !previewTooLarge && (
+      {retry && !previewLimit && (
         <p className="rd-note">
           {t("practice.lastCheck")}
           <span className="rd-mine__expand">
@@ -141,8 +141,8 @@ function MyRenderPanel({
         </p>
       )}
       <div className="rd-doc">
-        {previewTooLarge ? (
-          <p>{t("practice.previewTooLarge")}</p>
+        {previewLimit ? (
+          <p>{t(previewLimit)}</p>
         ) : (
           <RenderedDocumentBody labels={labels} source={source} />
         )}
@@ -712,12 +712,12 @@ export function PracticeSheetView({
   const { verdict } = sheet
   const checkedSource = verdict?.source
   const retry = verdict?.kind === "retry"
-  const previewTooLarge = retry && verdict.previewTooLarge
+  const previewLimit = verdict?.previewLimit
   const myRender = useMemo(
     () => checkedSource ? (
-      <MyRenderPanel source={checkedSource} retry={retry} previewTooLarge={previewTooLarge} />
+      <MyRenderPanel source={checkedSource} retry={retry} previewLimit={previewLimit} />
     ) : null,
-    [checkedSource, retry, previewTooLarge],
+    [checkedSource, retry, previewLimit],
   )
 
   const helping = retry && sheet.hintStep === 0

@@ -236,3 +236,18 @@ for (const lang of ["ko", "en"] as const) {
     })
   }
 }
+
+test("checking a deeply nested quote keeps the draft editable", async ({ page }) => {
+  await useLanguage(page, "ko")
+  await page.goto("./practice?doc=ko-heading-moa-memo-readme")
+  await page.getByTestId("blank-page-toggle").click()
+  const draft = ">".repeat(3000) + " a"
+  await replaceDraft(page, draft)
+  await page.getByTestId("check").click()
+  await expect(page.getByTestId("rd-bar")).toHaveAttribute("data-tone", "retry")
+  await expect(page.getByTestId("rd-mine")).toContainText("중첩이 너무 깊어 미리보기를 생략한다.")
+  expect(await readDraft(page)).toBe(draft)
+  await replaceDraft(page, "> 짧은 인용")
+  await page.getByTestId("check").click()
+  await expect(page.getByTestId("rd-mine").locator("blockquote")).toHaveText("짧은 인용")
+})

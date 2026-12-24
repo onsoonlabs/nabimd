@@ -74,3 +74,14 @@ it.each(["success", "manual", "late"] as const)(
     expect(screen.queryByLabelText("Select and copy manually")).toBeNull()
   },
 )
+
+it("keeps deeply nested Markdown and explains why it cannot be converted", async () => {
+  const { input } = await openMarkdown()
+  const value = ">".repeat(3000) + " a"
+  fireEvent.change(input, { target: { value } })
+  expect(input).toHaveValue(value)
+  expect(screen.getByRole("alert")).toHaveTextContent("The nesting is too deep to convert.")
+  fireEvent.change(input, { target: { value: "> short" } })
+  expect(screen.queryByRole("alert")).toBeNull()
+  expect(screen.getByText("short").closest("blockquote")).toBeInTheDocument()
+})
