@@ -20,10 +20,10 @@ import {
   publishedBatchHistory,
   verifyBatchFixtures,
 } from "./batchPipeline.mjs"
+import { buildEngineContract } from "./engineContract"
 import { canonicalJson, sha256 } from "./pipeline.mjs"
 
 const DEFAULT_BANK_ROOT = "curriculum/problem-bank"
-const DEFAULT_POLICY_FILE = `${DEFAULT_BANK_ROOT}/engine-contract-policy.json`
 
 // Nostr event ids are 64-character lowercase hex; git commit SHAs are 40. Reviews and
 // editorial evidence carry both, so they must be checked with different patterns —
@@ -299,43 +299,6 @@ function toBatchCandidate(problem: NormalizedProblem) {
   return candidate
 }
 
-async function buildEngineContract({
-  repositoryRoot,
-  policyFile,
-}: {
-  repositoryRoot: string
-  policyFile: string
-}) {
-  const policy = await readJson(resolve(repositoryRoot, policyFile))
-  const files = await Promise.all(
-    policy.files.map(async (path: string) => ({
-      path,
-      sha256: sha256(await readFile(resolve(repositoryRoot, path), "utf8")),
-    })),
-  )
-  const packageJson = await readJson(resolve(repositoryRoot, "package.json"))
-  const dependencies = policy.dependencies.map(
-    ({ name, version }: { name: string; version: string }) => {
-      const actual = packageJson.dependencies?.[name]
-      if (actual !== version) {
-        throw new Error(
-          `Engine dependency ${name} must be pinned to ${version}; received ${String(actual)}`,
-        )
-      }
-      return { name, version }
-    },
-  )
-  const policyDigest = sha256(policy)
-  const artifact = {
-    schemaVersion: 2,
-    policyId: policy.policyId,
-    policyDigest,
-    files,
-    dependencies,
-  }
-  return { ...artifact, engineContractDigest: sha256(artifact) }
-}
-
 function batchDirectory(config: AuthoredBatchConfig) {
   return `${config.bankRoot ?? DEFAULT_BANK_ROOT}/batches/${config.batchId}`
 }
@@ -493,7 +456,7 @@ export async function buildAuthoredBatchArtifacts({
   }
   const regressionEngineContract = await buildEngineContract({
     repositoryRoot,
-    policyFile: config.policyFile ?? DEFAULT_POLICY_FILE,
+    policyFile: config.policyFile,
   })
   const regressionVerification = await verifyBatchFixtures({
     normalized,
