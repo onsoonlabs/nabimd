@@ -998,6 +998,10 @@ describe("structural match predicates", () => {
       "> ```\n> Bring water\n> ```",
       "1.   ```\n     Bring water\n     ```",
       "- ```\n  Bring water\n  ```",
+      "~~~\n> ~~~\n~~~",
+      "```\n    ```\n   ````",
+      "> ~~~\n> > ~~~\n> ~~~",
+      "- ```\n      ```\n  ```",
     ]) {
       expect(evaluateProblem(closed, source)).toEqual({
         status: "matched",
@@ -1010,6 +1014,9 @@ describe("structural match predicates", () => {
       "```\nBring water\n~~~",
       "```\nBring water\n> ```",
       "1.   ```\n     Bring water\n     > ```",
+      "~~~\n    ~~~",
+      "> ~~~\n> > ~~~",
+      "- ```\n      ```",
     ]) {
       expect(evaluateProblem(closed, source)).toMatchObject({
         status: "fail",
