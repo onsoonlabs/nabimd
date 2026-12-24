@@ -1,6 +1,7 @@
 import { Settings, Volume2, VolumeX } from "lucide-react"
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { useText } from "../i18n/useText"
+import { focusOnMount } from "./focusOnMount"
 import {
   readSoundMuted,
   setSoundMuted,
@@ -45,22 +46,29 @@ export function SettingsMenu({ onClearProgress }: { onClearProgress: () => boole
 
   useEffect(() => {
     if (!open) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close(true)
-    }
     const onPointer = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) close(false)
     }
-    document.addEventListener("keydown", onKey)
     document.addEventListener("pointerdown", onPointer)
-    return () => {
-      document.removeEventListener("keydown", onKey)
-      document.removeEventListener("pointerdown", onPointer)
-    }
+    return () => document.removeEventListener("pointerdown", onPointer)
   }, [open])
 
   return (
-    <div className="rd-settings" ref={rootRef}>
+    <div
+      className="rd-settings"
+      ref={rootRef}
+      onBlur={(event) => {
+        if (open && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          close(false)
+        }
+      }}
+      onKeyDown={(event) => {
+        if (open && event.key === "Escape") {
+          event.stopPropagation()
+          close(true)
+        }
+      }}
+    >
       <button
         aria-controls={open ? panelId : undefined}
         aria-expanded={open}
@@ -81,12 +89,14 @@ export function SettingsMenu({ onClearProgress }: { onClearProgress: () => boole
         <div className="rd-settings__panel" id={panelId}>
           <p className="rd-settings__note">{t("book.local")}</p>
           {step === "cleared" ? (
-            <p aria-live="polite" className="rd-settings__note">
+            <p aria-live="polite" className="rd-settings__note" ref={focusOnMount} tabIndex={-1}>
               {t("settings.cleared")}
             </p>
           ) : step !== "idle" ? (
             <>
-              <p className="rd-settings__note">{t("settings.clearConfirm")}</p>
+              <p className="rd-settings__note" ref={focusOnMount} tabIndex={-1}>
+                {t("settings.clearConfirm")}
+              </p>
               {step === "failed" && (
                 <p className="rd-settings__note" role="alert">{t("settings.clearFailed")}</p>
               )}
@@ -110,6 +120,7 @@ export function SettingsMenu({ onClearProgress }: { onClearProgress: () => boole
             </>
           ) : (
             <button
+              autoFocus
               className="rd-btn rd-btn--ghost"
               data-testid="clear-progress"
               onClick={() => setStep("confirm")}

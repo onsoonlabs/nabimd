@@ -1017,10 +1017,14 @@ body:has(dialog[open]) {
     gap: 22px;
   }
   .rd-settings__panel {
+    --panel-top: 232px;
     position: fixed;
-    top: 232px;
+    top: var(--panel-top);
     right: 4%;
     max-width: 92vw;
+    max-height: calc(100dvh - var(--panel-top) - var(--s1));
+    overflow-y: auto;
+    scroll-padding-block: var(--s1);
   }
   .rd-practice {
     padding: 16px 0;

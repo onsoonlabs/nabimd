@@ -10,6 +10,7 @@ import { RenderedDocumentBody } from "./RenderedDocument"
 import { useRenderLabels } from "./useRenderLabels"
 import { useCarvedLines } from "../signatures/carvedLines"
 import { CarveForm, CarvedBoard } from "./CarvedLines"
+import { focusOnMount } from "./focusOnMount"
 
 type SummaryResult = SheetResult | { passed: true }
 
@@ -118,7 +119,9 @@ export function DoneScreen({
 
   return (
     <main className="rd-main rd-done" data-testid="done">
-      <h1 className="rd-done__title">{written.length > 0 ? t("done.title") : t("done.empty")}</h1>
+      <h1 className="rd-done__title" ref={written.length ? focusOnMount : undefined} tabIndex={-1}>
+        {written.length > 0 ? t("done.title") : t("done.empty")}
+      </h1>
       {written.length > 0 ? (
         <div className="rd-done__facts" data-testid="done-facts">
           {firstTry > 0 ? <p>{t("done.firstTry", { count: firstTry })}</p> : null}

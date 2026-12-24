@@ -1212,6 +1212,23 @@ describe("progress and consent", () => {
     expect(window.sessionStorage.getItem("nabimd.session-seed.v1")).toBeNull()
   })
 
+  it("returns to the footer after reopening cookie settings and closing by Escape or choice", async () => {
+    const user = userEvent.setup()
+    await renderReady("/")
+    const cookies = screen.getByTestId("open-cookies")
+    cookies.focus()
+    await user.click(screen.getByTestId("consent-reject"))
+    expect(cookies).toHaveFocus()
+    for (const escape of [true, false]) {
+      await user.keyboard("{Enter}")
+      expect(within(screen.getByTestId("consent")).getByRole("heading")).toHaveFocus()
+      if (escape) await user.keyboard("{Escape}")
+      else await user.click(screen.getByTestId("consent-reject"))
+      expect(screen.queryByTestId("consent")).toBeNull()
+      expect(cookies).toHaveFocus()
+    }
+  })
+
   it("asks about statistics once and loads the beacon only after consent", async () => {
     const user = userEvent.setup()
     await renderReady("/")

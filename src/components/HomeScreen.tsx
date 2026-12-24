@@ -1,6 +1,6 @@
 import { ArrowRight, ChevronRight } from "lucide-react"
 import { navigate } from "../app/routes"
-import { useId } from "react"
+import { type MouseEventHandler, useId } from "react"
 import { MARK_EXAMPLES, MARKS, markNameKey, type MarkId } from "../app/marks"
 import type { PracticeItem } from "../app/practiceItem"
 import { hasDocumentForMark, INTRO_ORDER } from "../app/selection"
@@ -97,7 +97,7 @@ function Changes() {
   )
 }
 
-function Footer({ onOpenCookies }: { onOpenCookies: () => void }) {
+function Footer({ onOpenCookies }: { onOpenCookies: MouseEventHandler<HTMLButtonElement> }) {
   const { t } = useText()
   const base = import.meta.env.BASE_URL
   return (
@@ -135,7 +135,7 @@ export function HomeScreen({
   progress: LangProgress
   onStart: (key?: string) => void
   onPickMark: (mark: MarkId) => void
-  onOpenCookies: () => void
+  onOpenCookies: MouseEventHandler<HTMLButtonElement>
 }) {
   const { t, lang } = useText()
   const { lines } = useCarvedLines()

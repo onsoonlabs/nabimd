@@ -13,7 +13,7 @@ function button(name: string) {
   return screen.getByRole("button", { name })
 }
 
-async function begin(lang: Lang = "ko") {
+async function begin(lang: Lang = "ko", detail = 0) {
   const items = lang === "ko" ? koreanItems() : englishItems()
   const start = translator(lang)("quiz.go")
   render(
@@ -23,9 +23,33 @@ async function begin(lang: Lang = "ko") {
   )
   await waitFor(() => expect(button(start)).toBeEnabled())
   const live = document.querySelector('[aria-live="polite"]')
-  fireEvent.click(button(start))
+  fireEvent.click(button(start), { detail })
   return live
 }
+
+it.each([0, 1])("only takes typing focus on keyboard start and retry (detail %i)", async (detail) => {
+  const user = userEvent.setup()
+  await begin("ko", detail)
+  for (const retry of [false, true]) {
+    if (retry) {
+      for (let i = 0; i < 5; i++) fireEvent.click(button("모르겠음"))
+      fireEvent.click(button("재도전"), { detail })
+    }
+    const input = screen.getByRole("textbox")
+    if (detail === 0) {
+      expect(input).toHaveFocus()
+      fireEvent.keyDown(input, { key: "Enter", repeat: true })
+      await user.keyboard("#")
+      expect(input).toHaveValue("#")
+      expect(screen.getByRole("timer").parentElement).toHaveTextContent("1/5")
+    } else {
+      expect(input).not.toHaveFocus()
+    }
+    button("제출").focus()
+    fireEvent.click(button("*"))
+    expect(button("제출")).toHaveFocus()
+  }
+})
 
 it("submits once per Enter press, ignoring composition and repeats", async () => {
   await begin()
