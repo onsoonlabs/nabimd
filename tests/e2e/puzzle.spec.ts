@@ -67,6 +67,25 @@ async function solve(page: Page, lang: "ko" | "en") {
 }
 
 for (const lang of ["ko", "en"] as const) {
+  test(lang + " repairs a missing closing fence with three backticks", async ({ page }) => {
+    await useLanguage(page, lang)
+    const id = lang === "ko" ? "ko-code-block-moa-build" : "l1-code-block-book-label"
+    const { target } = banks[lang].find((item) => item.problem.id === id)!.problem
+    await page.goto("./practice?doc=" + id)
+    const draft = target.slice(0, -3)
+    await replaceDraft(page, draft)
+    await page.getByTestId("check").click()
+    await expect(page.getByTestId("rd-status")).toContainText(
+      translator(lang)("verdict.lineOne", { line: target.split("\n").length }),
+    )
+    expect(await readDraft(page)).toBe(draft)
+    const key = page.locator(".rd-keys").getByRole("button", { name: "`", exact: true })
+    for (let i = 0; i < 3; i++) await key.click()
+    await expect.poll(() => readDraft(page)).toBe(target)
+    await page.getByTestId("check").click()
+    await expect(page.getByTestId("next")).toBeVisible()
+  })
+
   test(lang + " single marks and mixed documents via the keypad", async ({ page }) => {
     test.setTimeout(180000)
     await useLanguage(page, lang)

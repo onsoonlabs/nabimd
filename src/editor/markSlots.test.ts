@@ -1,9 +1,12 @@
 import { history, undo } from "@codemirror/commands"
 import { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
-import { fireEvent, render } from "@testing-library/react"
+import { act, fireEvent, render, renderHook } from "@testing-library/react"
 import { createElement } from "react"
 import { describe, expect, it } from "vitest"
+import { englishItems } from "../app/bankEn"
+import { koreanItems } from "../app/bankKo"
+import { usePracticeSheet } from "../app/practiceSheet"
 import { MarkdownKeys } from "../components/MarkdownKeys"
 import { koProblems } from "../content/ko"
 import {
@@ -77,6 +80,57 @@ function pressNeeded(view: EditorView, key: string) {
 }
 
 describe("mark slots", () => {
+  const blocks = [...koreanItems(), ...englishItems()].filter((item) =>
+    item.marks.includes("code-block"),
+  )
+  function checkDraft(item: (typeof blocks)[number], draft: string, blankPage = false) {
+    const { result } = renderHook(() =>
+      usePracticeSheet(item, { blankPage, onBlankPageChange() {}, onChecked() {} }),
+    )
+    act(() => {
+      result.current.changeDraft(draft)
+      result.current.check()
+    })
+    return result.current
+  }
+
+  it("keeps the original guidance for an incomplete opener and for a blank page", () => {
+    const item = blocks.find(({ problem }) => problem.id === "ko-code-block-moa-build")!
+    const draft = item.problem.target.slice(0, -3)
+    const incomplete = checkDraft(item, draft.replace("```", "``"))
+    const range = { from: 5, to: 7 }
+    const original = { kind: "retry", lines: range, failedLines: [range] }
+    expect(incomplete.verdict).toMatchObject(original)
+    const free = checkDraft(item, draft, true)
+    expect(free.verdict).toMatchObject(original)
+    const alternate = checkDraft(item, item.problem.target.replaceAll("```", "~~~"))
+    expect(alternate.verdict?.kind).toBe("pass")
+  })
+
+  it.each(blocks)("keeps the opener and sends Tab to the empty closing line in $problem.id", (item) => {
+    const { target } = item.problem
+    const close = target.lastIndexOf("```")
+    const draft = target.slice(0, close) + target.slice(close + 3)
+    const { verdict, markSlots: guides } = checkDraft(item, draft)
+    if (verdict?.kind !== "retry" || !guides) throw new Error("Expected a retry in fill mode")
+    const view = new EditorView({
+      doc: draft,
+      extensions: [markSlots(guides, () => false)],
+    })
+    try {
+      showFailedMarkSlots(view, verdict.failedLines)
+      expect(head(view)).toBe(close)
+      nextMarkSlot(view)
+      expect(head(view)).toBe(close)
+      expect(view.state.doc.toString()).toBe(draft)
+      const line = view.state.doc.lineAt(close).number
+      expect(verdict.lines).toEqual({ from: line, to: line })
+      expect(verdict.failedLines).toEqual([verdict.lines])
+    } finally {
+      view.destroy()
+    }
+  })
+
   it("removes only the two extra characters and undoes one repair at a time", () => {
     const view = failedHeading("##** ")
     pressNeeded(view, "delete")
