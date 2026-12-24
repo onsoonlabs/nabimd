@@ -3,8 +3,11 @@ import { verifyCloudflareDeployment } from "./verifyCloudflareDeployment.mjs"
 
 const expectedSha = "a".repeat(40)
 
+const javascript = (body) =>
+  new Response(body, { headers: { "Content-Type": "text/javascript" } })
+
 const scriptOk = () =>
-  new Response("", { headers: { "Content-Type": "text/javascript" } })
+  javascript("document.documentElement.dataset.buildSha=`" + expectedSha + "`")
 
 const currentScript = "/nabimd/assets/index-new.js"
 
@@ -13,6 +16,7 @@ const currentScript = "/nabimd/assets/index-new.js"
 function production({
   revision = () => expectedSha,
   pageScript = () => currentScript,
+  beforeModule = "",
   script = scriptOk,
 } = {}) {
   return async (url) => {
@@ -20,7 +24,7 @@ function production({
     if (pathname.includes("/assets/")) return script(pathname)
     const sha = revision()
     return new Response(
-      `<script type="module" src="${pageScript()}"></script>`,
+      `${beforeModule}<script type="module" src="${pageScript()}"></script>`,
       {
         headers: {
           "Content-Type": "text/html",
@@ -160,3 +164,42 @@ test(
   },
   100,
 )
+
+test.each([
+  ["empty", "", /empty/],
+  ["stale", `document.documentElement.dataset.buildSha="${"b".repeat(40)}"`, /build SHA/],
+  ["missing build marker", `console.log("${expectedSha}")`, /build SHA/],
+])("rejects %s JavaScript without a local build", async (_, body, error) => {
+  await expect(
+    verifyCloudflareDeployment({
+      expectedSha,
+      attempts: 1,
+      fetchImpl: production({ script: () => javascript(body) }),
+    }),
+  ).rejects.toThrow(error)
+})
+
+test("checks the app module even when a helper loads first", async () => {
+  await expect(
+    verifyCloudflareDeployment({
+      expectedSha,
+      attempts: 1,
+      fetchImpl: production({
+        beforeModule: '<script src="/nabimd/assets/helper.js"></script>',
+        script: (path) =>
+          path === currentScript ? new Response(null, { status: 404 }) : scriptOk(),
+      }),
+    }),
+  ).rejects.toThrow(/index-new\.js returned HTTP 404/)
+})
+
+test("rejects a page naming a different entry from the local build", async () => {
+  await expect(
+    verifyCloudflareDeployment({
+      expectedSha,
+      expectedScript: currentScript,
+      attempts: 1,
+      fetchImpl: production({ pageScript: () => "/nabimd/assets/index-old.js" }),
+    }),
+  ).rejects.toThrow(/index-old\.js.*index-new\.js/)
+})
