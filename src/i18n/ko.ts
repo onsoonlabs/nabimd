@@ -260,6 +260,8 @@ export const ko = {
   "render.taskOpen": "남은 할 일",
 
   "done.title": "다섯 장을 썼다.",
+  "done.rewrite": "다시 쓰기",
+  "done.rewriteLabel": "{title} 다시 쓰기",
   "done.again": "다섯 장 더",
   "done.home": "홈",
 

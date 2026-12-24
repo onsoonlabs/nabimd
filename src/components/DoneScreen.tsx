@@ -33,15 +33,28 @@ function changedMarks(
   return { tried, familiar }
 }
 
-function SummaryCard({ item, source }: { item: PracticeItem; source: string }) {
+function SummaryCard({ item, result }: { item: PracticeItem; result: SheetResult }) {
+  const { source, retriesBefore } = result
   const { t } = useText()
   const titleId = useId()
   const labels = useRenderLabels()
   return (
     <li aria-labelledby={titleId} className="rd-done__card">
-      <h3 className="rd-panel__title" id={titleId}>
-        {item.problem.title}
-      </h3>
+      <div className="rd-done__card-header">
+        <h3 className="rd-panel__title" id={titleId}>
+          {item.problem.title}
+        </h3>
+        {retriesBefore >= 1 ? (
+          <button
+            aria-label={t("done.rewriteLabel", { title: item.problem.title })}
+            className="rd-btn rd-btn--ghost"
+            onClick={() => navigate({ name: "practice", doc: item.problem.id })}
+            type="button"
+          >
+            {t("done.rewrite")}
+          </button>
+        ) : null}
+      </div>
       <div className="rd-done__card-body">
         <pre
           aria-label={t("done.cardSource", { title: item.problem.title })}
@@ -138,7 +151,7 @@ export function DoneScreen({
       {written.length > 0 ? (
         <ul className="rd-done__cards" data-testid="done-cards">
           {written.map(({ item, result }, index) => "source" in result ? (
-            <SummaryCard item={item} key={`${index}-${item.problem.id}`} source={result.source} />
+            <SummaryCard item={item} key={`${index}-${item.problem.id}`} result={result} />
           ) : (
             <li className="rd-done__card" key={item.problem.id}>
               <h3 className="rd-panel__title">{item.problem.title}</h3>

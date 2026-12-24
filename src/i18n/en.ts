@@ -257,6 +257,8 @@ export const en: Readonly<Record<TextKey, string>> = {
   "render.taskOpen": "Open task",
 
   "done.title": "You wrote five documents.",
+  "done.rewrite": "Write it again",
+  "done.rewriteLabel": "Write it again: {title}",
   "done.again": "Five more",
   "done.home": "Home",
 

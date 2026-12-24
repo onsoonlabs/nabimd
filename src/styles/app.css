@@ -1802,6 +1802,19 @@ pre {
   background: var(--card);
 }
 
+.rd-done__card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+
+.rd-done__card-header .rd-panel__title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .rd-done__card-body {
   display: grid;
   gap: var(--s2);
