@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { type KeyboardEvent, useEffect, useMemo, useState } from "react"
 import { markNameKey } from "../app/marks"
 import { questions, quizMarks, remaining } from "../app/quiz"
 import { navigate } from "../app/routes"
@@ -8,6 +8,10 @@ import { CopyButton } from "./CopyButton"
 import { MarkdownKeys } from "./MarkdownKeys"
 import { RenderedDocumentBody } from "./RenderedDocument"
 import { useRenderLabels } from "./useRenderLabels"
+
+function preventRepeatedEnter(event: KeyboardEvent<HTMLButtonElement>) {
+  if (event.key === "Enter" && event.repeat) event.preventDefault()
+}
 
 function ShareResult({ score }: { score: string }) {
   const { t } = useText()
@@ -183,7 +187,7 @@ export function TestScreen({ bank }: { bank: BankState }) {
               value={input}
               maxLength={8}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) submit(false)
+                if (e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing) submit(false)
               }}
               onChange={(e) => write(e.target.value)}
               autoComplete="off"
@@ -203,11 +207,25 @@ export function TestScreen({ bank }: { bank: BankState }) {
             }
           />
           <div className="rd-bar__left">
-            <button type="button" className="rd-btn rd-btn--ghost" onClick={() => submit(true)}>
+            <button
+              type="button"
+              className="rd-btn rd-btn--ghost"
+              onKeyDown={preventRepeatedEnter}
+              onClick={(event) => {
+                if (event.detail <= 1) submit(true)
+              }}
+            >
               {t("quiz.skip")}
             </button>
           </div>
-          <button className="rd-btn rd-btn--primary" type="button" onClick={() => submit(false)}>
+          <button
+            type="button"
+            className="rd-btn rd-btn--primary"
+            onKeyDown={preventRepeatedEnter}
+            onClick={(event) => {
+              if (event.detail <= 1) submit(false)
+            }}
+          >
             {t("quiz.submit")}
           </button>
         </div>

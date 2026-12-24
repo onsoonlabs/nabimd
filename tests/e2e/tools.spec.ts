@@ -38,6 +38,22 @@ test("test results stay local, retries rotate, and the deadline beats a late sub
   await expect(page).toHaveURL(/practice\?mark=heading$/)
 })
 
+test("holding Enter advances only one quiz question per press", async ({ page }) => {
+  await page.goto("./test")
+  await page.getByRole("button", { name: "테스트 시작" }).click()
+  for (const [index, target] of [
+    page.getByRole("textbox"),
+    page.getByRole("button", { name: "제출", exact: true }),
+    page.getByRole("button", { name: "모르겠음" }),
+  ].entries()) {
+    await target.focus()
+    await page.keyboard.down("Enter")
+    await page.keyboard.down("Enter")
+    await page.keyboard.up("Enter")
+    await expect(page.locator("h1")).toContainText(`${index + 2}/5`)
+  }
+})
+
 test("home starts with the tapped mark and dialogs preserve the cursor and draft", async ({
   page,
 }) => {
