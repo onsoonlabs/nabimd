@@ -19,7 +19,7 @@ import "./styles/app.css"
 import "./styles/workbook.css"
 
 function Shell({ route }: { route: Route }) {
-  const { lang, t } = useText()
+  const { lang, savedLang, t } = useText()
   const bank = useBank(lang, ["practice", "home", "test"].includes(route.name))
   const [panel, setPanel] = useState<Panel | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -28,7 +28,7 @@ function Shell({ route }: { route: Route }) {
     if (panel) dialog.current?.showModal()
   }, [panel])
 
-  const session = usePracticeSession(route, bank, lang)
+  const session = usePracticeSession(route, bank, lang, savedLang)
   const { collection, earned, saveNotice } = session
   const [consentOpen, setConsentOpen] = useState(() => readConsent() === null)
   const closeConsent = useCallback(() => setConsentOpen(false), [])
@@ -112,7 +112,7 @@ export function App() {
       screenPath={route.name === "guide" ? (route.lang === "en" ? "en/guide" : "guide") : route.name}
       initialLang={first.name === "guide" ? first.lang : undefined}
       guide={route.name === "guide" ? route.mark : undefined}
-      routeLang={route.name === "guide" ? route.lang : undefined}
+      routeLang={route.name === "guide" || route.name === "practice" ? route.lang : undefined}
     >
       <Shell route={route} />
     </LanguageProvider>

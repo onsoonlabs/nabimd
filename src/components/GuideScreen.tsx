@@ -124,7 +124,7 @@ export function GuideScreen({ mark, embedded = false }: { mark?: MarkId; embedde
             onClick={(e) => {
               if (!e.metaKey && !e.ctrlKey && !e.shiftKey) {
                 e.preventDefault()
-                navigate({ name: "practice", mark: entry.related })
+                navigate({ name: "practice", mark: entry.related, lang })
               }
             }}
           >

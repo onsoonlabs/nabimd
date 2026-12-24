@@ -12,7 +12,7 @@ export function CopyButton({
   label?: TextKey
 }) {
   const { t } = useText()
-  const [result, setResult] = useState<{ value: string; success: boolean }>()
+  const [result, setResult] = useState<{ value: string; html?: string; success: boolean }>()
   async function copy() {
     try {
       if (html) {
@@ -22,9 +22,9 @@ export function CopyButton({
         })
         await navigator.clipboard.write([content])
       } else await navigator.clipboard.writeText(value)
-      setResult({ value, success: true })
+      setResult({ value, html, success: true })
     } catch {
-      setResult({ value, success: false })
+      setResult({ value, html, success: false })
     }
   }
   return (
@@ -34,6 +34,7 @@ export function CopyButton({
       </button>
       {result &&
         result.value === value &&
+        result.html === html &&
         (result.success ? (
           <span role="status">{t("act.copied")}</span>
         ) : (

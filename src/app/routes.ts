@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import type { Lang } from "../i18n/text"
+import { isLang, type Lang } from "../i18n/text"
 import { isMark, type MarkId } from "./marks"
 
 /**
@@ -14,7 +14,7 @@ export type Route =
   | { name: "home" }
   | { name: "collection" | "test" | "convert" }
   | { name: "guide"; lang: Lang; mark?: MarkId }
-  | { name: "practice"; mark?: MarkId; doc?: string }
+  | { name: "practice"; mark?: MarkId; doc?: string; lang?: Lang }
   | { name: "done" }
 
 const NAVIGATE_EVENT = "nabimd:navigate"
@@ -81,13 +81,16 @@ export function routeHref(route: Route, base: string): string {
 const base = () => import.meta.env.BASE_URL
 
 export function currentRoute(): Route {
-  return parseRoute(window.location.pathname, window.location.search, base())
+  const route = parseRoute(window.location.pathname, window.location.search, base())
+  const lang = window.history.state?.practiceLang
+  return route.name === "practice" && route.mark && isLang(lang) ? { ...route, lang } : route
 }
 
 export function navigate(route: Route, options: { replace?: boolean } = {}) {
   const href = routeHref(route, base())
-  if (options.replace) window.history.replaceState(null, "", href)
-  else window.history.pushState(null, "", href)
+  const state = route.name === "practice" && route.lang ? { practiceLang: route.lang } : null
+  if (options.replace) window.history.replaceState(state, "", href)
+  else window.history.pushState(state, "", href)
   window.dispatchEvent(new Event(NAVIGATE_EVENT))
   window.scrollTo?.(0, 0)
 }

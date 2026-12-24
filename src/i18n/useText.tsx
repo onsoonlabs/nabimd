@@ -14,6 +14,7 @@ import { type Lang, readBrowserLang, storeLang, type Translate, translator } fro
 
 type LanguageContextValue = {
   lang: Lang
+  savedLang: Lang
   setLang: (lang: Lang) => void
   t: Translate
 }
@@ -79,7 +80,7 @@ export function LanguageProvider({
       }
   }, [guide, screenPath, lang, t])
 
-  const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t])
+  const value = useMemo(() => ({ lang, savedLang: saved, setLang, t }), [lang, saved, setLang, t])
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
 }
 

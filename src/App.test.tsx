@@ -10,6 +10,7 @@ import { koCards, koCardsByMark } from "./content/ko"
 import { LANG_STORAGE_KEY } from "./i18n/text"
 import { reportUsage } from "./usage/reportUsage"
 import { App } from "./App"
+import { navigate } from "./app/routes"
 
 vi.mock("./usage/reportUsage", () => ({ reportUsage: vi.fn() }))
 
@@ -76,6 +77,16 @@ describe("home", () => {
     expect(document.documentElement.lang).toBe("ko")
   })
 
+  it("keeps the language of the guide a visitor first lands on", async () => {
+    goTo("/en/guide/bold")
+    render(<App />)
+    act(() => navigate({ name: "home" }))
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(
+      "Markdown, one tile at a time",
+    )
+    expect(document.documentElement.lang).toBe("en")
+  })
+
   it("switches every word to English and remembers the choice", async () => {
     const user = userEvent.setup()
     await renderReady("/")
@@ -100,6 +111,32 @@ describe("home", () => {
 })
 
 describe("practice", () => {
+  it("opens Korean task sheets from a restored guide and keeps them across history and remount", async () => {
+    const user = userEvent.setup()
+    goTo("/guide/task-list")
+    const app = render(<App />)
+    await user.click(screen.getByTestId("lang-toggle"))
+    expect(location.pathname).toBe("/en/guide/task-list")
+    act(() => history.back())
+    await user.click(await screen.findByRole("link", { name: "이 기호 연습" }))
+    const expectTask = async () => {
+      expect(location.pathname + location.search).toBe("/practice?mark=task-list")
+      expect(document.documentElement.lang).toBe("ko")
+      await screen.findByTestId("rd-editor")
+      expect(screen.getByTestId("practice")).toHaveAttribute("data-problem-id", expect.stringMatching(/^ko-task-list-/))
+      expect(localStorage.getItem(LANG_STORAGE_KEY)).toBe("en")
+    }
+    await expectTask()
+    act(() => history.back())
+    await screen.findByRole("link", { name: "이 기호 연습" })
+    act(() => history.forward())
+    await screen.findByTestId("practice")
+    await expectTask()
+    app.unmount()
+    render(<App />)
+    await expectTask()
+  })
+
   it("rotates the English closing sheet through known marks before repeating", async () => {
     const user = userEvent.setup()
     window.localStorage.setItem(LANG_STORAGE_KEY, "en")
@@ -449,6 +486,34 @@ describe("practice session transitions", () => {
       vi.useRealTimers()
       vi.unstubAllEnvs()
     }
+  })
+
+  it("preserves the five on guide history changes and honors the practice language toggle", async () => {
+    const user = userEvent.setup()
+    await renderReady("/en/guide/task-list")
+    await user.click(screen.getByTestId("lang-toggle"))
+    localStorage.setItem(runKey, fifthSheet)
+    act(() => history.back())
+    await user.click(await screen.findByRole("link", { name: "Practice bullet lists" }))
+    expect(location.search).toBe("?mark=unordered-list")
+    await screen.findByTestId("rd-editor")
+    expect(screen.getByTestId("practice")).toHaveAttribute("data-problem-id", "l1-list-art-box")
+    expect(localStorage.getItem(LANG_STORAGE_KEY)).toBe("ko")
+    expect(localStorage.getItem(runKey)).toBe(fifthSheet)
+
+    await user.click(screen.getByTestId("lang-toggle"))
+    await screen.findByTestId("rd-editor")
+    expect(screen.getByTestId("practice")).toHaveAttribute("data-problem-id", expect.stringMatching(/^ko-list-/))
+    expect(localStorage.getItem(runKey)).toBe(fifthSheet)
+    act(() => history.back())
+    await screen.findByRole("link", { name: "Practice bullet lists" })
+    act(() => history.forward())
+    await screen.findByTestId("rd-editor")
+    expect(document.documentElement.lang).toBe("ko")
+    expect(localStorage.getItem(runKey)).toBe(fifthSheet)
+    await user.click(screen.getByTestId("lang-toggle"))
+    expect(localStorage.getItem(LANG_STORAGE_KEY)).toBe("en")
+    expect(localStorage.getItem(runKey)).toBeNull()
   })
 
   it("records each check and advance through the five, including focus and the summary", async () => {
