@@ -1,9 +1,11 @@
 import { redo, undo } from "@codemirror/commands"
 import { EditorView } from "@codemirror/view"
-import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it } from "vitest"
 import { App } from "../App"
+import { koreanItems } from "../app/bankKo"
+import { usePracticeSheet } from "../app/practiceSheet"
 import { koCardsByMark } from "../content/ko"
 import { markSlotsOf } from "../editor/markSlots"
 import { LANG_STORAGE_KEY } from "../i18n/text"
@@ -163,6 +165,47 @@ it("drops the last check when another document opens", async () => {
   )
   await click("another")
   expect(screen.queryByTestId("rd-mine")).toBeNull()
+})
+
+it("keeps both empty sections in repair while naming the first one", async () => {
+  const { click, view } = await openSheet("ko", "ko-heading-moa-memo-readme")
+  act(() => view.dispatch(view.state.replaceSelection("# ")))
+  await click("check")
+  expect(screen.getByTestId("rd-status")).toHaveTextContent("3번째 줄")
+  expect(screen.getByText("맞은 자리 1")).toBeInTheDocument()
+  expect(screen.getByText("다시 쓸 자리 2")).toBeInTheDocument()
+  act(() => view.dispatch(view.state.replaceSelection("## ")))
+  expect(screen.getByTestId("rd-status")).not.toHaveTextContent("다시 확인해 보자.")
+  await click("check")
+  expect(screen.getByTestId("rd-status")).toHaveTextContent("6번째 줄")
+  expect(screen.getByText("다시 쓸 자리 1")).toBeInTheDocument()
+})
+
+it("marks every subset of missing sections in Korean fill documents", () => {
+  for (const item of koreanItems()) {
+    const lines = item.problem.target.split("\n")
+    const sections = lines.flatMap((line, i) => line.startsWith("## ") ? [i + 1] : [])
+    if (sections.length < 2) continue
+    const { result, unmount } = renderHook(() => usePracticeSheet(item, {
+      blankPage: false, onBlankPageChange: () => {}, onChecked: () => {},
+    }))
+    for (let mask = 0; mask < 2 ** sections.length; mask++) {
+      const missing = sections.filter((_, i) => mask & (1 << i))
+      const draft = lines.map((line, i) => missing.includes(i + 1)
+        ? line.slice(3) : line.replace(/^## /, "##  ")).join("\n")
+      act(() => {
+        result.current.changeDraft(draft)
+        result.current.check()
+      })
+      const verdict = result.current.verdict
+      const label = item.problem.id + " " + missing.join(",")
+      expect(verdict?.kind, label).toBe(missing.length ? "retry" : "pass")
+      if (verdict?.kind === "retry") {
+        expect.soft(verdict.failedLines, label).toEqual(missing.map((from) => ({ from, to: from })))
+      }
+    }
+    unmount()
+  }
 })
 
 it("counts the opening fence as correct and names only the empty eighth line", async () => {

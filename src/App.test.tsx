@@ -1008,6 +1008,31 @@ describe("resuming today's five", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
+  it("clears the probe warning after saving learning progress on a resumed run", async () => {
+    const user = userEvent.setup()
+    goTo("/practice")
+    const first = render(<App />)
+    await waitFor(editorView)
+    first.unmount()
+    expect(localStorage.getItem(key)).not.toBeNull()
+    expect(localStorage.getItem("nabimd.learning.v1")).toBeNull()
+    const write = localStorage.setItem.bind(localStorage)
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((k, value) => {
+      if (k === "__nabimd_learning_probe__") throw new Error("full")
+      write(k, value)
+    })
+    try {
+      await renderReady("/practice")
+      await waitFor(editorView)
+      expect(screen.getByRole("alert")).toHaveTextContent("저장할 수 없어")
+      await passCurrent(user)
+      expect(localStorage.getItem("nabimd.learning.v1")).not.toBeNull()
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it("shows only the learning warning when both writes fail", async () => {
     const user = userEvent.setup()
     await renderReady("/practice")

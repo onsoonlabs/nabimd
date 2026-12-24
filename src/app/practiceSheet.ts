@@ -4,7 +4,7 @@ import type { FlaggedLineRange } from "../editor/flaggedLine"
 import type { MarkdownBlankGuideSource } from "../editor/markdownBlankGuides"
 import { alignMarkSlots } from "../editor/markSlots"
 import { evaluateProblem } from "../engine/evaluateProblem"
-import { createEvaluationContext } from "../engine/evaluationContext"
+import { createEvaluationContext, type EvaluationContext } from "../engine/evaluationContext"
 import { diagnoseMatchFailure } from "../engine/matchDiagnostics"
 import type { EngineMessageKey, MatchFailure, MatchFailureItem } from "../engine/types"
 import { previewLimit, type PreviewLimit } from "./previewLimit"
@@ -137,10 +137,32 @@ export function allFailureLines(
   problem: GradableProblem,
   evaluation: MatchFailure,
   source: string,
+  fill?: { guides: MarkdownBlankGuideSource; headings: EvaluationContext["headings"] },
 ): FlaggedLineRange[] | null {
   const checkedSource = evaluation.checkedSource ?? source
   const lines: FlaggedLineRange[] = []
   for (const failure of evaluation.failures) {
+    const { check } = failure
+    if (
+      fill && check.kind === "block-count" && check.block === "heading" &&
+      check.depth === 2 && check.scope.kind === "document" && !check.recursive &&
+      failure.diagnostic?.reason === "missing"
+    ) {
+      // Fill slots keep their line numbers even when a missing ## merges
+      // paragraphs. Only claim exact lines if every section is accounted for.
+      const { starterText, guides } = fill.guides
+      const missing = new Set(guides
+        .filter((guide) => guide.markers.trim() === "##")
+        .map((guide) => lineNumberAt(starterText, guide.from)))
+      if (missing.size !== check.min) return null
+      for (const heading of fill.headings) {
+        if (heading.depth !== 2) continue
+        if (!heading.position || !missing.delete(heading.position.start.line)) return null
+      }
+      if (!missing.size) return null
+      for (const line of missing) lines.push({ from: line, to: line })
+      continue
+    }
     const range = linesOfFailure(problem, failure, checkedSource)
     if (!range) return null
     lines.push(range)
@@ -269,7 +291,9 @@ export function usePracticeSheet(
       message: feedback.message,
       messageKey: closing?.marker === "~~~" ? "close-tilde-fence" : feedback.messageKey,
       lines: closing?.line ?? failureLines(problem, evaluation, draft),
-      failedLines: closing ? [closing.line] : allFailureLines(problem, evaluation, draft),
+      failedLines: closing ? [closing.line] : allFailureLines(
+        problem, evaluation, draft, startedBlank ? undefined : { guides, headings: context.headings },
+      ),
     })
   }, [problem, retries, item.marks, startedBlank, guides])
 

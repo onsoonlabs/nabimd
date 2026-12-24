@@ -86,6 +86,45 @@ test("repairs a missing tilde fence with the highlighted key", async ({ page }) 
   await expect(page.getByTestId("next")).toBeVisible()
 })
 
+test("keeps the English PR tilde repair on two rows without an empty keypad", async ({ page }) => {
+  await useLanguage(page, "en")
+  const id = "l5-pr-guard-duplicate-export-description"
+  const target = banks.en.find((item) => item.problem.id === id)!.problem.target.replaceAll("```", "~~~")
+  await page.goto("./practice?doc=" + id)
+  const draft = target.replace(/^~~~$/m, "")
+  await editorContent(page).click()
+  // Fill mode drops insertText over a document this long, so paste it for real.
+  await page.evaluate((text) => {
+    document.execCommand("selectAll")
+    const clipboardData = new DataTransfer()
+    clipboardData.setData("text/plain", text)
+    document.activeElement!.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+    )
+  }, draft)
+  await expect.poll(() => readDraft(page)).toBe(draft)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const group = page.locator(".rd-keys")
+  const keys = group.getByRole("button")
+  const before = await keys.allTextContents()
+  await page.getByTestId("check").click()
+  const tilde = group.getByRole("button", { name: "~", exact: true })
+  await expect(tilde).toHaveAttribute("data-needed", "true")
+  await expect(group.getByRole("button", { name: "123" })).toHaveCount(0)
+  const boxes = await keys.evaluateAll((buttons) => buttons.map((button) => {
+    const { left, right } = button.getBoundingClientRect()
+    // offsetTop ignores the bounce of the highlighted key.
+    return { left, right, top: (button as HTMLElement).offsetTop }
+  }))
+  expect(new Set(boxes.map(({ top }) => top)).size).toBe(2)
+  expect(boxes.every(({ left, right }) => left >= 0 && right <= 390)).toBe(true)
+  for (let i = 0; i < 3; i++) await tilde.click()
+  await expect.poll(() => readDraft(page)).toBe(target)
+  await expect.poll(() => keys.allTextContents()).toEqual(before)
+  await page.getByTestId("check").click()
+  await expect(page.getByTestId("next")).toBeVisible()
+})
+
 for (const lang of ["ko", "en"] as const) {
   test(lang + " repairs a missing closing fence with three backticks", async ({ page }) => {
     await useLanguage(page, lang)

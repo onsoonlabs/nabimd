@@ -3,7 +3,7 @@ import { guideEntry, moreGuideEntries, symbols } from "../app/guide"
 import { MARKS, markNameKey, type MarkId } from "../app/marks"
 import { navigate, routeHref } from "../app/routes"
 import { useText } from "../i18n/useText"
-import { CopyButton } from "./CopyButton"
+import { CopyButton, CopyGroup } from "./CopyButton"
 import { RenderedDocumentBody } from "./RenderedDocument"
 import { useRenderLabels } from "./useRenderLabels"
 
@@ -75,7 +75,7 @@ export function GuideScreen({ mark, embedded = false }: { mark?: MarkId; embedde
   const more = moreGuideEntries(lang, filter)
   const entry = current && guideEntry(lang, current)
   const tip = entry?.particle
-  return (
+  const content = (
     <section className="page guide">
       <h1>{t("nav.guide")}</h1>
       <input
@@ -163,4 +163,5 @@ export function GuideScreen({ mark, embedded = false }: { mark?: MarkId; embedde
       {!found.length && !more.length && <p role="status">{t("guide.none")}</p>}
     </section>
   )
+  return <CopyGroup>{content}</CopyGroup>
 }

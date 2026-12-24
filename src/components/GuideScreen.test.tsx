@@ -121,6 +121,20 @@ it("keeps the native disclosure keyboard accessible and copies the two real spac
   expect(screen.getByLabelText("직접 선택해 복사")).toHaveValue(source.textContent)
 })
 
+it("shows success only beside the last example copied in the guide", async () => {
+  const user = userEvent.setup()
+  render(<LanguageProvider initialLang="ko"><GuideScreen mark="heading" /></LanguageProvider>)
+  await user.click(screen.getByRole("button", { name: "원문 복사" }))
+  await user.click(screen.getByText("줄바꿈", { selector: "summary" }))
+  await screen.findByText("빈 줄을 넣으면 문단이 나뉜다.")
+  const buttons = screen.getAllByRole("button", { name: "원문 복사" })
+  for (const [button, source] of [[buttons[3]!, "하나  \n둘"], [buttons[4]!, "하나\n\n둘"]] as const) {
+    await user.click(button)
+    expect(await navigator.clipboard.readText()).toBe(source)
+    expect(screen.getByText("복사됨").parentElement).toBe(button.parentElement)
+  }
+})
+
 it("keeps the practice mark's space toggle separate from the copied source", async () => {
   const user = userEvent.setup()
   const { container } = render(<LanguageProvider initialLang="ko"><GuideScreen mark="heading" /></LanguageProvider>)

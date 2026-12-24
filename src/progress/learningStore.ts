@@ -57,7 +57,10 @@ export function resolveLearningStorage(): KeyValueStorage {
       return {
         temporary: true,
         getItem: (key) => storage.getItem(key),
-        setItem: (key, value) => storage.setItem(key, value),
+        setItem(key, value) {
+          storage.setItem(key, value)
+          if (key === LEARNING_STORAGE_KEY) this.temporary = false
+        },
         removeItem: (key) => storage.removeItem(key),
       }
     }
