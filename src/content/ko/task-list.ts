@@ -58,6 +58,34 @@ export const taskListDocs: readonly KoDoc[] = [
     target: "# 요청: 체크리스트 만들기\n\n아래 항목을 빠짐없이 넣는다.\n\n- [ ] 준비물\n- [ ] 일정\n- [ ] 연락처",
     prose: [["빠짐없이", "모두"], ["연락처", "비상 연락처"]],
   },
+  {
+    slug: "kite",
+    type: "할 일",
+    title: "연날리기 준비",
+    target: "# 연날리기 준비\n\n- [x] 대나무 살 다듬기\n- [ ] 한지에 무늬 그리기\n- [ ] 얼레에 실 감기",
+    prose: [["무늬", "용"], ["한지", "색종이"]],
+  },
+  {
+    slug: "drain",
+    type: "할 일",
+    title: "장마 전 베란다",
+    target: "# 장마 전 베란다\n\n- [ ] 배수구 낙엽 치우기\n- [x] 창틀 청소\n- [ ] 빨래 건조대 들이기",
+    prose: [["낙엽", "먼지"], ["창틀", "방충망"]],
+  },
+  {
+    slug: "pet",
+    type: "여행 계획",
+    title: "고양이 맡길 준비",
+    target: "# 고양이 맡길 준비\n\n- [x] 사료 소분\n- [x] 이동장 세척\n- [ ] 평소 쓰던 담요 챙기기",
+    prose: [["담요", "방석"], ["평소", "집에서"]],
+  },
+  {
+    slug: "fair",
+    type: "회의 메모",
+    title: "헌책 장터 뒷정리",
+    target: "# 헌책 장터 뒷정리\n\n- [x] 천막 반납\n- [ ] 남은 책 기증\n- [ ] 판매 대금 입금",
+    prose: [["천막", "탁자"], ["기증", "포장"]],
+  },
 ]
 
 export const taskListCards = markCards("task-list", taskListDocs)

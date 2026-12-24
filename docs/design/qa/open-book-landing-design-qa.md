@@ -2,12 +2,6 @@
 
 ## Evidence
 
-- Reference: `/Users/jiwon/.codex/generated_images/019f7290-4f9c-7c01-beaa-bc106cbdd874/exec-77213ddc-8590-4645-87ee-7468a85d1799.png`
-- Implementation: `/private/tmp/nabimd-landing-1280x720.jpg`
-- Full comparison: `/private/tmp/nabimd-design-qa-full.png`
-- Focused chapter comparison: `/private/tmp/nabimd-design-qa-right.png`
-- Motion midpoint: `/private/tmp/nabimd-page-turn-1280x720.jpg`
-- Destination: `/private/tmp/nabimd-practice-1280x720.jpg`
 - Viewport: 1280 x 720, device pixel ratio 2
 - State: fresh landing, then Level 5 selection and completed handoff
 
@@ -57,11 +51,6 @@ test workspace.
 
 ## Realistic gutter follow-up
 
-- Implementation: `/private/tmp/nabimd-realistic-gutter-1280x720.png`
-- Full comparison: `/private/tmp/nabimd-realistic-gutter-comparison.png`
-- Focused gutter comparison: `/private/tmp/nabimd-gutter-focused-comparison.png`
-- Motion midpoint: `/private/tmp/nabimd-realistic-gutter-turn-midpoint-1280x720.png`
-- Compact layout: `/private/tmp/nabimd-realistic-gutter-mobile-760x720.png`
 - Viewport: 1280 x 720 desktop; 760 x 720 compact
 
 The original implementation used one border and a very shallow one-sided

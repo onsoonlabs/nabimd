@@ -58,6 +58,27 @@ export const linkDocs: readonly KoDoc[] = [
     target: "# 요청: 글 요약\n\n[이 글](https://example.com/post/7)을 세 줄로 요약한다.\n어려운 말은 쉬운 말로 바꾼다.",
     prose: [["세 줄", "네 줄"], ["쉬운 말", "흔한 말"]],
   },
+  {
+    slug: "detour",
+    type: "공지",
+    title: "교문 앞 보도 공사",
+    target: "# 교문 앞 보도 공사\n\n등교할 때는 후문으로 들어온다.\n[우회 경로](https://example.com/gate)에 횡단보도를 표시했다.",
+    prose: [["후문", "쪽문"], ["보도", "인도"]],
+  },
+  {
+    slug: "bird",
+    type: "여행 계획",
+    title: "철새 관찰",
+    target: "# 철새 관찰\n\n[관찰 기록](https://example.com/birds)을 보니 오전에 기러기가 많았다.\n첫차를 타고 간다.",
+    prose: [["기러기", "오리"], ["첫차", "아침 차"]],
+  },
+  {
+    slug: "scraps",
+    type: "공지",
+    title: "자투리 나무 나눔",
+    target: "# 자투리 나무 나눔\n\n[목재 목록](https://example.com/wood)에 길이를 적어 뒀다.\n가져간 조각은 목록에서 지운다.",
+    prose: [["길이", "두께"], ["가져간", "나눠 준"]],
+  },
 ]
 
 export const linkCards = markCards("link", linkDocs)

@@ -24,13 +24,13 @@ import type { FlaggedLineRange } from "../editor/flaggedLine"
 import type { MarkdownBlankGuideSource } from "../editor/markdownBlankGuides"
 import type { RowMark } from "../editor/reviewRows"
 import type { TextKey } from "../i18n/ko"
-import type { Translate } from "../i18n/text"
+import { describePuzzleGroup, describePuzzlePlace, type Translate } from "../i18n/text"
 import { useText } from "../i18n/useText"
 import { type LangProgress, markState } from "../progress/learning"
-import { markSlotsOf, puzzleCursor } from "../editor/markSlots"
+import { alignMarkSlots, markSlotsOf, puzzleCursor, type MarkSlot } from "../editor/markSlots"
 import { InlineCode } from "./InlineCode"
 import { focusOnMount } from "./focusOnMount"
-import { MarkdownKeys } from "./MarkdownKeys"
+import { useMarkdownKeys } from "./MarkdownKeys"
 import { type FlaggedSourceLines, MarkdownSourceEditor } from "./MarkdownSourceEditor"
 import { getPlatformFamily, resolveActionShortcut } from "./keyboardShortcut"
 import { RenderedDocumentBody } from "./RenderedDocument"
@@ -75,6 +75,16 @@ function practiceBounds() {
 }
 
 type Cursor = ReturnType<typeof puzzleCursor>
+
+function jumpLabel(slot: MarkSlot, draft: string, t: Translate) {
+  const length = [...draft.slice(slot.from, slot.to)].length
+  const count = (slot.expected ?? slot.markers).length
+  return t("puzzle.jump", {
+    number: slot.id + 1,
+    where: describePuzzleGroup(slot, t),
+    state: t(length === 0 ? "puzzle.empty" : length < count ? "puzzle.partial" : "puzzle.filled"),
+  })
+}
 
 function Instruction({
   cursor,
@@ -250,6 +260,7 @@ function checkMarks(
 function ReviewSheet({
   cursor,
   onCursor,
+  neededKey,
   status,
   viewRef,
   sheet,
@@ -260,6 +271,7 @@ function ReviewSheet({
   onNext: (fromKeyboard: boolean) => void
   cursor: Cursor
   onCursor: (cursor: Cursor) => void
+  neededKey?: string
   status: ReactNode
   focusOnOpen: boolean
   viewRef: RefObject<EditorView | null>
@@ -490,30 +502,27 @@ function ReviewSheet({
       <div className="puzzle-feedback">
         {status}
         {cursor && (
-          <span className="visually-hidden" aria-live="polite">
-            {t("puzzle.place", {
-              line: cursor.line,
-              count: cursor.count,
-              position: cursor.position,
-            })}
+          <span className="visually-hidden" aria-live="polite" aria-atomic="true">
+            {describePuzzlePlace(cursor, t) + (neededKey ? `. ${neededKey}` : "")}
           </span>
         )}
       </div>
-      {expanded && fill && (
+      {expanded && markSlots && (
         <div className="puzzle-jump">
-          {sheet.markSlots?.guides.map((guide, index) => (
+          {alignMarkSlots(sheet.draft, markSlots)?.map((slot) => (
             <button
-              key={guide.from}
+              key={slot.id}
               type="button"
-              aria-pressed={cursor?.index === index}
+              aria-label={jumpLabel(slot, sheet.draft, t)}
+              aria-pressed={cursor?.index === slot.id}
               onClick={() => {
                 const view = viewRef.current
-                const slot = view && markSlotsOf(view)[index]
-                if (view && slot) view.dispatch({ selection: { anchor: slot.to } })
+                const current = view && markSlotsOf(view)[slot.id]
+                if (view && current) view.dispatch({ selection: { anchor: current.to } })
                 setExpanded(false)
               }}
             >
-              {index + 1}
+              {slot.id + 1}
             </button>
           ))}
         </div>
@@ -608,15 +617,13 @@ function hintLabel(sheet: PracticeSheet, t: Translate): string {
 
 function VerdictBar({
   reward,
-  highlight,
-  viewRef,
+  keypad,
   sheet,
   nextLabel,
   onNext,
 }: {
   reward?: ReactNode
-  highlight?: string
-  viewRef: RefObject<EditorView | null>
+  keypad: ReactNode
   sheet: PracticeSheet
   nextLabel: string
   onNext: (fromKeyboard: boolean) => void
@@ -630,14 +637,7 @@ function VerdictBar({
   return (
     <div className={`rd-bar rd-bar--${tone}`} data-testid="rd-bar" data-tone={tone}>
       <div className="rd-bar__inner">
-        {!passed ? (
-          <MarkdownKeys
-            highlight={highlight}
-            fill={Boolean(sheet.markSlots)}
-            marks={sheet.item.marks}
-            viewRef={viewRef}
-          />
-        ) : null}
+        {keypad}
         {passed && reward}
         {!passed && (
           <div className="rd-bar__left">
@@ -761,6 +761,12 @@ export function PracticeSheetView({
 
   const helping = retry && sheet.hintStep === 0
   const help = helping ? cursor?.help : undefined
+  const { keypad, announcement } = useMarkdownKeys(verdict?.kind === "pass" ? null : {
+    highlight: help?.key,
+    fill: Boolean(sheet.markSlots),
+    marks: sheet.item.marks,
+    viewRef,
+  })
   const message =
     help?.key === "delete"
       ? t("puzzle.extra")
@@ -804,6 +810,7 @@ export function PracticeSheetView({
       <ReviewSheet
         cursor={cursor}
         onCursor={setCursor}
+        neededKey={announcement}
         status={status}
         focusOnOpen={focusOnOpen}
         onNext={onNext}
@@ -812,11 +819,10 @@ export function PracticeSheetView({
       />
       <VerdictBar
         reward={reward}
-        highlight={help?.key}
+        keypad={keypad}
         nextLabel={nextLabel}
         onNext={onNext}
         sheet={sheet}
-        viewRef={viewRef}
       />
       {myRender}
     </>

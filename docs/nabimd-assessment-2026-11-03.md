@@ -1,7 +1,7 @@
 # Nabi Markdown 현황 진단 (2026-11-03)
 
 Jiwon의 요청("정체된 nabimd를 발전시키고 싶다, 기능·디자인 모두 불만족")에 대한 진단이다. 코드는 바꾸지 않았다.
-조사 범위: 저장소(`~/develop/projects/nabimd`, main e406c95), 라이브(onsoonlabs.com/nabimd/) 데스크톱·휴대폰 폭 실제 플레이 1판 + 오답 1회, GitHub 이슈·트래픽, D1 피드백 테이블, onsoonlabs 허브와 intend.md, 7월 리뷰 문서 3종.
+조사 범위: 저장소(main e406c95), 라이브(onsoonlabs.com/nabimd/) 데스크톱·휴대폰 폭 실제 플레이 1판 + 오답 1회, GitHub 이슈·트래픽, D1 피드백 테이블, onsoonlabs 허브와 intend.md, 7월 리뷰 문서 3종.
 
 ## 숫자
 

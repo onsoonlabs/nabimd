@@ -539,7 +539,7 @@ Review `git diff origin/main...HEAD` for grammar-only semantics, fixture expecta
 
 ```bash
 git push -u origin feat/problem-bank-advanced-documents-017
-gh pr create --base main --head feat/problem-bank-advanced-documents-017 --title "feat: publish advanced document batch 017" --body-file /private/tmp/nabimd-batch017-pr-body.md
+gh pr create --base main --head feat/problem-bank-advanced-documents-017 --title "feat: publish advanced document batch 017"
 ```
 
 Write the PR body with `Refs #9`, never `Closes #9`. Include the exact `2/4/6` matrix, 344 and `136/148/30/20/10` checkpoint, `30/20/10` advanced family totals, five retry families, reviewer identities and digests, editorial identity/digest, exact tests, no-new-predicate decision, Issue #50 non-overlap, unchanged 512 target, and explicit statement that Issue #9 remains open.

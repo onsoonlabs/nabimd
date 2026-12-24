@@ -58,6 +58,27 @@ export const orderedListDocs: readonly KoDoc[] = [
     target: "# 회의실 예약 방법\n\n1. 사내 게시판에서 예약표를 연다\n2. 빈 시간을 고른다\n3. 이름과 용도를 적는다",
     prose: [["사내 게시판", "공용 게시판"], ["용도", "인원"]],
   },
+  {
+    slug: "flower",
+    type: "할 일",
+    title: "꽃 눌러 말리기",
+    target: "# 꽃 눌러 말리기\n\n1. 종이 위에 꽃잎을 펼친다\n2. 종이를 한 장 더 덮는다\n3. 두꺼운 책으로 누른다",
+    prose: [["꽃잎", "꽃송이"], ["두꺼운", "무거운"]],
+  },
+  {
+    slug: "parcel",
+    type: "공지",
+    title: "무인 보관함 이용",
+    target: "# 무인 보관함 이용\n\n1. 빈칸에 짐을 넣는다\n2. 문을 닫고 번호표를 뽑는다\n3. 찾을 때 번호표를 찍는다",
+    prose: [["짐", "가방"], ["빈칸", "빈 보관함"]],
+  },
+  {
+    slug: "undo",
+    type: "버그 신고",
+    title: "그림이 사라진다",
+    target: "# 그림이 사라진다\n\n1. 원을 그린다\n2. 원 안에 점을 찍는다\n3. 한 번 되돌리면 원까지 사라진다",
+    prose: [["원", "별"], ["점을", "작은 점을"]],
+  },
 ]
 
 export const orderedListCards = markCards("ordered-list", orderedListDocs)

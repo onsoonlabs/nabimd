@@ -6,7 +6,7 @@ Thank you for your interest in Nabi Markdown.
 
 Open an issue to report a problem or share feedback. The most useful reports
 say which screen language you used (한국어 or English), which document you were
-writing (its title, or the `doc=` part of the address), what you typed, and
+writing (its title, or the `doc=` part of the address), a minimal anonymized example, and
 what the verdict said. Please do not paste personal information into an issue.
 
 Report security problems privately as described in [SECURITY.md](SECURITY.md).
@@ -26,9 +26,20 @@ Requires Node.js `22.13`–`22.x`, `24.x`, or `26` or later.
 
 ```bash
 npm ci
-npm run dev        # the app at http://localhost:5173
-npm run check      # everything CI runs
-npm run test:e2e   # the browser scenarios (needs `npx playwright install chromium`)
+npm run dev
+```
+
+Run `npm run check` in a Git clone with `origin/main` available. The problem
+bank checks compare review records against that branch. The command checks
+types, Korean copy, third-party notices and the problem bank, runs unit tests,
+builds the app and verifies the bundle.
+
+Run the browser tests separately. Use the last command for full keyboard coverage.
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+npm run test:keyboard
 ```
 
 Korean screen copy lives in `src/i18n/ko.ts` and ends its sentences in "~다";
