@@ -3,7 +3,7 @@ import type { EditorView } from "@codemirror/view"
 import { ArrowRight, Delete } from "lucide-react"
 import { useState, type RefObject } from "react"
 import type { MarkId } from "../app/marks"
-import { nextMarkSlot } from "../editor/markSlots"
+import { applyPuzzleRepair, nextMarkSlot } from "../editor/markSlots"
 import { useText } from "../i18n/useText"
 
 import { puzzleKeys } from "../editor/puzzle"
@@ -32,6 +32,7 @@ export function MarkdownKeys({
     const view = viewRef?.current
     if (!view || view.composing) return
     if (key === "next") nextMarkSlot(view)
+    else if (key === highlight) applyPuzzleRepair(view, key)
     else if (key === "delete") deleteCharBackward(view)
     else {
       view.dispatch({

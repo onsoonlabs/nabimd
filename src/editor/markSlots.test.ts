@@ -1,17 +1,23 @@
+import { history, undo } from "@codemirror/commands"
 import { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
+import { fireEvent, render } from "@testing-library/react"
+import { createElement } from "react"
 import { describe, expect, it } from "vitest"
+import { MarkdownKeys } from "../components/MarkdownKeys"
 import { koProblems } from "../content/ko"
 import {
   deriveMarkdownBlankGuides,
   derivePlaintextStarter,
 } from "../content/plaintextStarter"
+import { LanguageProvider } from "../i18n/useText"
 import {
   alignMarkSlots,
   enterFirstMarkSlot,
   markSlots,
   markSlotsOf,
   nextMarkSlot,
+  puzzleCursor,
   showFailedMarkSlots,
 } from "./markSlots"
 import { flaggedLines, setFlaggedLines } from "./flaggedLine"
@@ -41,7 +47,62 @@ const head = (view: EditorView) => view.state.selection.main.head
 const type = (view: EditorView, text: string) =>
   view.dispatch(view.state.replaceSelection(text))
 
+function failedHeading(typed: string) {
+  const guide = { from: 0, markers: "##", expected: "## " }
+  const puzzle = { starterText: "설치", guides: [guide] }
+  const view = new EditorView({
+    state: EditorState.create({
+      doc: typed + puzzle.starterText,
+      extensions: [history(), markSlots(puzzle, () => false)],
+    }),
+  })
+  showFailedMarkSlots(view, null)
+  return view
+}
+
+function pressNeeded(view: EditorView, key: string) {
+  const highlight = puzzleCursor(view)?.help?.key
+  expect(highlight).toBe(key)
+  const keys = render(
+    createElement(MarkdownKeys, {
+      fill: true,
+      marks: ["heading"],
+      highlight,
+      viewRef: { current: view },
+    }),
+    { wrapper: LanguageProvider },
+  )
+  fireEvent.click(keys.container.querySelector("[data-needed]")!)
+  keys.unmount()
+}
+
 describe("mark slots", () => {
+  it("removes only the two extra characters and undoes one repair at a time", () => {
+    const view = failedHeading("##** ")
+    pressNeeded(view, "delete")
+    expect(view.state.doc.toString()).toBe("##* 설치")
+    expect(head(view)).toBe(2)
+    pressNeeded(view, "delete")
+    expect(view.state.doc.toString()).toBe("## 설치")
+    expect(head(view)).toBe(2)
+    expect(puzzleCursor(view)?.help).toBeUndefined()
+    expect(undo(view)).toBe(true)
+    expect(view.state.doc.toString()).toBe("##* 설치")
+    view.destroy()
+  })
+
+  it("follows highlighted keys across extra and missing characters", () => {
+    const view = failedHeading("*#")
+    pressNeeded(view, "delete")
+    expect(view.state.doc.toString()).toBe("#설치")
+    pressNeeded(view, "#")
+    expect(head(view)).toBe(2)
+    pressNeeded(view, " ")
+    expect(view.state.doc.toString()).toBe("## 설치")
+    expect(head(view)).toBe(3)
+    view.destroy()
+  })
+
   it("opens one slot per missing mark and starts in the first", () => {
     const view = editor()
     expect(markSlotsOf(view).map((slot) => slot.markers)).toEqual([

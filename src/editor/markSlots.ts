@@ -1,3 +1,4 @@
+import { isolateHistory } from "@codemirror/commands"
 import {
   EditorState,
   type Extension,
@@ -410,18 +411,19 @@ export function markSlotsOf(view: EditorView): readonly MarkSlot[] {
   return view.state.field(slotField, false)?.slots ?? []
 }
 
+function slotRepair(view: EditorView, slot: MarkSlot) {
+  if (!slot.expected || !view.state.field(slotField).flagged.has(slot.id)) return
+  const fix = repair(slot.expected, view.state.doc.sliceString(slot.from, slot.to))
+  return { ...fix, position: slot.from + fix.offset }
+}
+
 /**
- * Moves the cursor to the end of a slot. A slot still holding the text a
- * failed check graded is emptied first; the clearing is one undoable edit.
+ * Moves the cursor to the repair position or the end of a slot. A stale slot
+ * is emptied first; the clearing is one undoable edit.
  */
 function jumpTo(view: EditorView, slot: MarkSlot): void {
   const stale = view.state.field(slotField).stale.has(slot.id)
-  const correcting = slot.expected && view.state.field(slotField).flagged.has(slot.id)
-  const position = correcting
-    ? slot.from + repair(slot.expected!, view.state.doc.sliceString(slot.from, slot.to)).offset
-    : stale
-      ? slot.from
-      : slot.to
+  const position = slotRepair(view, slot)?.position ?? (stale ? slot.from : slot.to)
   view.dispatch({
     ...(stale
       ? {
@@ -465,16 +467,29 @@ export function puzzleCursor(view: EditorView) {
   const head = view.state.selection.main.head
   const slot = state.slots[slotAt(state.slots, head)]
   if (!slot?.expected) return null
-  const text = view.state.doc.sliceString(slot.from, slot.to)
-  const help = state.flagged.has(slot.id) ? repair(slot.expected, text) : undefined
   return {
     line: view.state.doc.lineAt(head).number,
     index: slot.id,
     position: Math.min(head - slot.from + 1, slot.expected.length),
     count: slot.expected.length,
-    help,
+    help: slotRepair(view, slot),
     resolved: state.flagged.size === 0 && state.jumps > 0,
   }
+}
+
+/** Recheck the highlighted key against the current slot on every tap. */
+export function applyPuzzleRepair(view: EditorView, key: string): void {
+  const help = puzzleCursor(view)?.help
+  if (help?.key !== key) return
+  const { position } = help
+  const deleting = key === "delete"
+  view.dispatch({
+    changes: deleting ? { from: position - 1, to: position } : { from: position, insert: key },
+    selection: { anchor: deleting ? position - 1 : position + key.length },
+    annotations: isolateHistory.of("full"),
+    userEvent: deleting ? "delete.backward" : "input.type",
+    scrollIntoView: true,
+  })
 }
 
 /** Tab: the next slot, wrapping after the last one. */
