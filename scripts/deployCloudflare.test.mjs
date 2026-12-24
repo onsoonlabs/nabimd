@@ -27,6 +27,14 @@ describe("Cloudflare deployment", () => {
     expect(deploy).toBeGreaterThan(migrate)
   })
 
+  it("verifies the freshly built entry after deploying", () => {
+    const command = packageJson.scripts["deploy:cloudflare"]
+    const verify = command.indexOf(
+      "EXPECTED_SHA=${NABI_BUILD_SHA} npm run verify:production-deployment -- dist/index.html",
+    )
+    expect(verify).toBeGreaterThan(command.indexOf("wrangler deploy"))
+  })
+
   it("keeps the daily feedback cleanup at 03:00 UTC", () => {
     expect(wranglerConfig.triggers.crons).toContain("0 3 * * *")
   })
