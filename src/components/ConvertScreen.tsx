@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { memo, useDeferredValue, useEffect, useMemo, useState } from "react"
 import { convert } from "../app/convert"
 import { navigate } from "../app/routes"
 import { useText } from "../i18n/useText"
@@ -6,14 +6,26 @@ import { CopyButton } from "./CopyButton"
 import { RenderedDocumentBody } from "./RenderedDocument"
 import { useRenderLabels } from "./useRenderLabels"
 
-function Converter({ table }: { table: boolean }) {
-  const { lang, t } = useText()
+const TableBody = memo(RenderedDocumentBody)
+
+function TablePreview({ source }: { source: string }) {
   const labels = useRenderLabels()
+  const deferredSource = useDeferredValue(source)
+  return (
+    <div className="rd-doc">
+      <TableBody source={deferredSource} labels={labels} />
+    </div>
+  )
+}
+
+function Converter({ table, active, narrow }: { table: boolean; active: boolean; narrow: boolean }) {
+  const { lang, t } = useText()
   const [input, set] = useState("")
   const [undo, save] = useState("")
   const [header, toggle] = useState(true)
   const [output, show] = useState(false)
   const [alignNumbers, setAlignNumbers] = useState(false)
+  const previewVisible = active && (!narrow || output)
   const result = useMemo(
     () => convert(input, table, header, t, alignNumbers),
     [input, table, header, t, alignNumbers],
@@ -115,16 +127,14 @@ function Converter({ table }: { table: boolean }) {
                 )}
               </div>
               <h3>{t("act.preview")}</h3>
-              {table ? (
-                <div className="rd-doc">
-                  <RenderedDocumentBody source={result.source ?? ""} labels={labels} />
-                </div>
+              {previewVisible && (table ? (
+                <TablePreview source={result.source ?? ""} />
               ) : (
                 <div
                   className="formatted"
                   dangerouslySetInnerHTML={{ __html: result.html ?? "" }}
                 />
-              )}
+              ))}
             </>
           )}
           <button
@@ -145,6 +155,16 @@ function Converter({ table }: { table: boolean }) {
 export function ConvertScreen() {
   const { t } = useText()
   const [table, choose] = useState(true)
+  // ConvertScreen.test.tsx checks this against the output rule in workbook.css.
+  const [media] = useState(() => window.matchMedia?.("(max-width: 740px)"))
+  const [narrow, setNarrow] = useState(media?.matches ?? false)
+  useEffect(() => {
+    if (!media) return
+    const update = () => setNarrow(media.matches)
+    media.addEventListener("change", update)
+    update()
+    return () => media.removeEventListener("change", update)
+  }, [media])
   return (
     <main className="page">
       <h1>{t("nav.convert")}</h1>
@@ -168,10 +188,10 @@ export function ConvertScreen() {
         </button>
       </div>
       <div hidden={!table}>
-        <Converter table />
+        <Converter table active={table} narrow={narrow} />
       </div>
       <div hidden={table}>
-        <Converter table={false} />
+        <Converter table={false} active={!table} narrow={narrow} />
       </div>
     </main>
   )
