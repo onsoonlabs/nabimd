@@ -1,8 +1,64 @@
+import { readFileSync } from "node:fs"
 import userEvent from "@testing-library/user-event"
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { expect, it, onTestFinished, vi } from "vitest"
 import { LanguageProvider } from "../i18n/useText"
 import { ConvertScreen } from "./ConvertScreen"
+
+it("renders the latest table only when the narrow output opens or the screen widens", () => {
+  const media = Object.assign(new EventTarget(), { matches: true })
+  const matchMedia = vi.fn(() => media)
+  vi.stubGlobal("matchMedia", matchMedia)
+  onTestFinished(() => { vi.unstubAllGlobals() })
+  const { container } = render(<LanguageProvider initialLang="en"><ConvertScreen /></LanguageProvider>)
+  const input = screen.getByRole("textbox")
+  fireEvent.change(input, { target: { value: "Name\nFirst" } })
+  fireEvent.change(input, { target: { value: "Name\nLast" } })
+  expect(container.querySelector("table")).toBeNull()
+  expect(container.querySelector("pre")).toHaveTextContent("Last")
+  const workbook = readFileSync("src/styles/workbook.css", "utf8")
+  const outputRule = workbook.split("@media").find((rule) =>
+    rule.includes('.convert[data-output="false"] > :last-child'),
+  )
+  expect(matchMedia).toHaveBeenCalledWith(outputRule?.split("{")[0]?.trim())
+  fireEvent.click(screen.getByRole("button", { name: "Output" }))
+  expect(screen.getByRole("cell")).toHaveTextContent("Last")
+  fireEvent.click(screen.getByRole("button", { name: "Input" }))
+  fireEvent.change(input, { target: { value: "Name\nWide" } })
+  media.matches = false
+  act(() => { media.dispatchEvent(new Event("change")) })
+  expect(screen.getByRole("cell")).toHaveTextContent("Wide")
+})
+
+it("updates the wide preview and skips it while the Markdown tool is active", async () => {
+  const { container } = render(<LanguageProvider initialLang="en"><ConvertScreen /></LanguageProvider>)
+  const input = screen.getByRole("textbox")
+  fireEvent.change(input, { target: { value: "Qty\n12" } })
+  expect(screen.getByRole("cell")).toHaveTextContent("12")
+  fireEvent.change(input, { target: { value: "Qty\n13" } })
+  expect(container.querySelector("pre")).toHaveTextContent("13")
+  expect(await screen.findByRole("cell", { name: "13" })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "Markdown → Text" }))
+  expect(container.querySelector("table")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Table → Markdown" }))
+  expect(screen.getByRole("cell")).toHaveTextContent("13")
+})
+
+it("draws a large table once typing pauses while the source stays current", () => {
+  vi.useFakeTimers()
+  onTestFinished(() => { vi.useRealTimers() })
+  const { container } = render(<LanguageProvider initialLang="en"><ConvertScreen /></LanguageProvider>)
+  const input = screen.getByRole("textbox")
+  const rows = "Name\n" + "Alice\n".repeat(1000)
+  fireEvent.change(input, { target: { value: rows + "First" } })
+  act(() => { vi.advanceTimersByTime(399) })
+  fireEvent.change(input, { target: { value: rows + "Last" } })
+  act(() => { vi.advanceTimersByTime(399) })
+  expect(container.querySelector("table")).toBeNull()
+  expect(container.querySelector("pre")).toHaveTextContent("Last")
+  act(() => { vi.advanceTimersByTime(1) })
+  expect([...container.querySelectorAll("td")].at(-1)).toHaveTextContent("Last")
+})
 
 it("copies numeric alignment and recalculates it when the header changes", async () => {
   const user = userEvent.setup()
