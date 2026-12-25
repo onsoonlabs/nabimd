@@ -22,6 +22,7 @@ function parse(raw: string | null, day: string, lang: Lang) {
     if (
       lang !== saved.lang || day !== saved.day ||
       !Array.isArray(ids) || ids.length !== RUN_SIZE || new Set(ids).size !== RUN_SIZE ||
+      !ids.every((id) => typeof id === "string" && id.trim().length > 0) ||
       !Number.isInteger(index) || index < 0 || index >= RUN_SIZE ||
       !Array.isArray(passed) || passed.length !== RUN_SIZE ||
       !passed.every((flag, i) => typeof flag === "boolean" && (i === index || flag === (i < index)))
@@ -37,7 +38,8 @@ function parse(raw: string | null, day: string, lang: Lang) {
 export function createRunStore(storage: Store) {
   // null means we opened an empty store; undefined means we lost this set.
   const unread = Symbol("unread")
-  let base: string | null | undefined | typeof unread
+  const memoryOnly = Symbol("memoryOnly")
+  let base: string | null | undefined | typeof unread | typeof memoryOnly
   // A failed completion must not reopen the same snapshot in this tab.
   let completedRaw: string | null = null
 
@@ -53,16 +55,21 @@ export function createRunStore(storage: Store) {
     // Retry before picking a new set. A later save cannot restore today's sheets.
     base = readOpening()
     if (base === unread) base = readOpening()
-    if (base === unread || fresh || base === completedRaw) return null
+    if (base === unread || base === completedRaw) return null
     const day = localDay(new Date())
     const saved = parse(base, day, lang)
     if (!saved) return null
     const items: PracticeItem[] = []
     for (const id of saved.ids) {
       const item = bank.find((candidate) => candidate.problem.id === id)
-      if (!item) return null
+      if (!item) {
+        // Even a fresh start must leave a newer bank's set to its own tab.
+        base = memoryOnly
+        return null
+      }
       items.push(item)
     }
+    if (fresh) return null
     return { day, items, index: saved.index,
       results: saved.passed.map((flag) => flag ? { passed: true as const } : undefined) }
   }
@@ -95,6 +102,7 @@ export function createRunStore(storage: Store) {
   }
 
   function canContinue(run: Run) {
+    if (base === memoryOnly) return true
     if (base === undefined) return false
     try {
       return isCurrent(run, storage.getItem(key))
@@ -104,7 +112,7 @@ export function createRunStore(storage: Store) {
   }
 
   function save(run: Run): "saved" | "skipped" | "failed" {
-    if (base === undefined) return "skipped"
+    if (base === undefined || base === memoryOnly) return "skipped"
     try {
       const current = storage.getItem(key)
       if (!isCurrent(run, current)) return base === unread ? "failed" : "skipped"

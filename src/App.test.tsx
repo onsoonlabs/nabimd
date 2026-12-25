@@ -4,7 +4,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { koreanItems } from "./app/bankKo"
-import type { LearningProgress } from "./progress/learning"
+import { emptyProgress, recordCheck, type LearningProgress } from "./progress/learning"
 import { englishItems } from "./app/bankEn"
 import { koCards, koCardsByMark } from "./content/ko"
 import { LANG_STORAGE_KEY } from "./i18n/text"
@@ -753,6 +753,30 @@ describe("practice session transitions", () => {
     expect(window.history.length).toBe(length)
     expect(screen.getByTestId("practice")).toHaveAttribute("data-problem-id", id)
     expect(localStorage.getItem(runKey)).toBe(action === "lang-toggle" ? null : fifthSheet)
+  })
+
+  it.each(["/practice?mark=heading", "/practice"])("cycles all eight passed headings at %s", async (path) => {
+    const user = userEvent.setup()
+    const ids = koCardsByMark.heading.map(({ problem }) => problem.id).reverse()
+    let progress = emptyProgress()
+    for (const problemId of ids) {
+      progress = recordCheck(progress, "ko", { problemId, marks: ["heading"], passed: true, at: Date.now() })
+    }
+    const learning = JSON.stringify(progress)
+    localStorage.setItem(learningKey, learning)
+    if (path === "/practice") {
+      const saved = JSON.parse(fifthSheet)
+      saved.ids[0] = ids[0]
+      localStorage.setItem(runKey, JSON.stringify({ ...saved, index: 0, passed: Array(5).fill(false) }))
+    }
+    await renderReady(path)
+    const shown = [screen.getByTestId("practice").dataset.problemId]
+    for (let i = 0; i < 8; i++) {
+      await user.click(screen.getByTestId("another"))
+      shown.push(screen.getByTestId("practice").dataset.problemId)
+    }
+    expect(shown).toEqual([...ids, ids[0]])
+    expect(localStorage.getItem(learningKey)).toBe(learning)
   })
 
   it("cycles skipped mixed sheets in order and clears only the replaced result", async () => {

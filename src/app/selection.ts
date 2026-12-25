@@ -60,12 +60,14 @@ function sharesMark(item: PracticeItem, marks: readonly MarkId[]): boolean {
   return item.marks.some((mark) => marks.includes(mark))
 }
 
+type SheetHistory = { avoidIds: readonly string[]; skippedIds?: readonly string[] }
+
 /** Prefer unseen sheets within the best eligible group, then the oldest skip. */
 export function pickMixed(
   items: readonly PracticeItem[],
   preceding: readonly PracticeItem[],
   progress: SelectionProgress,
-  { avoidIds, skippedIds = [] }: { avoidIds: readonly string[]; skippedIds?: readonly string[] },
+  { avoidIds, skippedIds }: SheetHistory,
   random: Random = Math.random,
 ): PracticeItem | undefined {
   const mixed = items.filter((item) => item.mixed && !avoidIds.includes(item.problem.id))
@@ -76,6 +78,15 @@ export function pickMixed(
     item.marks.every((mark) => met.has(mark) || markState(progress, mark) !== "new"),
   )
   const candidates = known.length > 0 ? known : apart.length > 0 ? apart : mixed
+  return pickUnskipped(candidates, progress, random, skippedIds)
+}
+
+function pickUnskipped(
+  candidates: readonly PracticeItem[],
+  progress: SelectionProgress,
+  random: Random,
+  skippedIds: readonly string[] = [],
+): PracticeItem | undefined {
   const unseen = candidates.filter((item) => !skippedIds.includes(item.problem.id))
   if (unseen.length) return pickPreferringFresh(unseen, progress, random)
   for (const id of skippedIds) {
@@ -165,7 +176,7 @@ export function pickTodayFive(
 }
 
 /**
- * The document a map cell (or 다음 장 / 다른 장 in mark practice) opens: a
+ * The document a map cell (or 다음 장 in mark practice) opens: a
  * single-mark document of that mark, avoiding the given ids and preferring
  * ones not written recently. A mark with no document of its own opens
  * nothing; borrowing a document written for another mark would teach that
@@ -178,17 +189,22 @@ export function pickForMark(
   avoidIds: readonly string[] = [],
   random: Random = Math.random,
 ): PracticeItem | null {
-  const avoid = new Set(avoidIds)
-  const dedicated = items.filter((item) => !item.mixed && item.marks[0] === mark)
-  return (
-    pickPreferringFresh(
-      dedicated.filter((item) => !avoid.has(item.problem.id)),
-      progress,
-      random,
-    ) ??
-    pickPreferringFresh(dedicated, progress, random) ??
-    null
+  return pickAnotherForMark(items, mark, progress, { avoidIds }, random) ??
+    pickAnotherForMark(items, mark, progress, { avoidIds: [] }, random) ?? null
+}
+
+/** A replacement must never take a sheet already in the bundle. */
+export function pickAnotherForMark(
+  items: readonly PracticeItem[],
+  mark: MarkId,
+  progress: SelectionProgress,
+  { avoidIds, skippedIds }: SheetHistory,
+  random: Random = Math.random,
+): PracticeItem | undefined {
+  const candidates = items.filter(
+    (item) => !item.mixed && item.marks[0] === mark && !avoidIds.includes(item.problem.id),
   )
+  return pickUnskipped(candidates, progress, random, skippedIds)
 }
 
 export function hasDocumentForMark(items: readonly PracticeItem[], mark: MarkId): boolean {

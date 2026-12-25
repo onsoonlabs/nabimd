@@ -47,11 +47,11 @@ it("completes only after advancing past five passed sheets", () => {
 
 it("clears only the replaced sheet's result and rotates skipped mixed documents", () => {
   const next = sheet("next", true)
-  const mixed = { ...run, skippedMixedIds: ["next", "older"] }
+  const mixed = { ...run, skippedIds: ["next", "older"] }
   const changed = replaceItem(mixed, next, 2)
   expect(changed.items).toEqual([...firstFour, next])
   expect(changed.results).toEqual([pass, pass, pass, pass, undefined])
-  expect(changed.skippedMixedIds).toEqual(["older", "last"])
+  expect(changed.skippedIds).toEqual(["older", "last"])
   expect(mixed.items[4]).toBe(last)
   expect(mixed.results[4]).toBe(pass)
 })

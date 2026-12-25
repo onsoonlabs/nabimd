@@ -13,7 +13,7 @@ export type Run = {
   id: number
   lang: Lang
   restored?: boolean
-  skippedMixedIds?: string[]
+  skippedIds?: string[]
   items: PracticeItem[]
   index: number
   results: (SheetResult | { passed: true } | undefined)[]
@@ -26,6 +26,7 @@ export type Single = {
   /** Null after leaving practice. Keep the item for avoidance and language changes. */
   key: string | null
   seq: number
+  skippedIds?: string[]
   item: PracticeItem | null
 }
 
@@ -89,16 +90,17 @@ export function advanceRun(run: Run) {
   const index = run.index + 1
   const completed =
     index === run.items.length && index === RUN_SIZE && run.results.every((result) => result?.passed)
-  return { run: { ...run, index }, completed }
+  return { run: { ...run, index, skippedIds: undefined }, completed }
+}
+
+export function skipSheet(current: PracticeItem, next: PracticeItem, skippedIds: readonly string[] = []) {
+  return [...skippedIds.filter((id) => id !== next.problem.id), current.problem.id]
 }
 
 export function replaceItem(run: Run, replacement: PracticeItem, id: number): Run {
   const current = run.items[run.index]!
   const items = [...run.items]
   items[run.index] = replacement
-  const skipped = run.skippedMixedIds ?? []
-  const skippedMixedIds = current.mixed
-    ? [...skipped.filter((key) => key !== replacement.problem.id), current.problem.id]
-    : run.skippedMixedIds
-  return { ...setResult(run, undefined), id, items, skippedMixedIds }
+  const skippedIds = skipSheet(current, replacement, run.skippedIds)
+  return { ...setResult(run, undefined), id, items, skippedIds }
 }

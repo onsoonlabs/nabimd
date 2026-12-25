@@ -15,7 +15,7 @@ import type { MarkId } from "./marks"
 import * as session from "./practiceSession"
 import type { SheetResult } from "./practiceSheet"
 import { navigate, type Route } from "./routes"
-import { pickForMark, pickMixed, pickTodayFive } from "./selection"
+import { pickAnotherForMark, pickForMark, pickMixed, pickTodayFive } from "./selection"
 import type { BankState } from "./useBank"
 
 function selectionProgress(progress: LearningProgress, lang: Lang) {
@@ -107,9 +107,10 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang, sa
   // today's five, or one document for a mark or a linked id.
   useEffect(() => {
     if (!target) {
-      if (single?.key) setSingle({ ...single, key: null })
+      if (single?.key) setSingle({ ...single, key: null, skippedIds: undefined })
       return
     }
+    if (inRun && single?.skippedIds) setSingle({ ...single, skippedIds: undefined })
     if (bank.status !== "ready") return
     const langProgress = selectionProgress(progressRef.current, lang)
     if (!inRun) {
@@ -171,20 +172,25 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang, sa
     if (inRun) setRun((current) => current && session.setResult(current, result))
   }, [currentItem, inRun, lang, learningStore, sheet])
 
-  const pickAnotherSingle = useCallback(() => {
+  const pickAnotherSingle = useCallback((action: "skip" | "next") => {
     if (bank.status !== "ready" || !currentItem || !target || inRun) return
     const mark = currentItem.marks[0]
     const state = selectionProgress(progressRef.current, lang)
-    const item = pickForMark(bank.items, mark, state, [currentItem.problem.id])
+    const avoidIds = [currentItem.problem.id]
+    const item = action === "skip"
+      ? pickAnotherForMark(bank.items, mark, state, { avoidIds, skippedIds: single?.skippedIds })
+      : pickForMark(bank.items, mark, state, avoidIds)
+    if (!item) return
+    const skippedIds = action === "skip" ? session.skipSheet(currentItem, item, single?.skippedIds) : undefined
     const nextRoute = { name: "practice" as const, mark }
     if (target.doc) navigate(nextRoute, { replace: true })
     sequence.current += 1
-    setSingle({ key: session.singleKey(lang, nextRoute), seq: sequence.current, item })
-  }, [bank, currentItem, lang, target, inRun])
+    setSingle({ key: session.singleKey(lang, nextRoute), seq: sequence.current, item, skippedIds })
+  }, [bank, currentItem, lang, target, inRun, single])
 
   const onNext = useCallback((fromKeyboard: boolean) => {
     setFocusEditor(fromKeyboard)
-    if (!inRun) return pickAnotherSingle()
+    if (!inRun) return pickAnotherSingle("next")
     if (!run) return
     const { run: advanced, completed } = session.advanceRun(run)
     setRun(advanced)
@@ -197,18 +203,13 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang, sa
 
   const onAnother = useCallback(() => {
     setFocusEditor(false)
-    if (!inRun) return pickAnotherSingle()
+    if (!inRun) return pickAnotherSingle("skip")
     if (!run || bank.status !== "ready" || !currentItem) return
-    const inRunIds = run.items.map((item) => item.problem.id)
+    const history = { avoidIds: run.items.map((item) => item.problem.id), skippedIds: run.skippedIds }
     const state = selectionProgress(progressRef.current, lang)
     const replacement = currentItem.mixed
-      ? pickMixed(
-          bank.items,
-          run.items.slice(0, run.index),
-          state,
-          { avoidIds: inRunIds, skippedIds: run.skippedMixedIds },
-        )
-      : pickForMark(bank.items, currentItem.marks[0], state, inRunIds)
+      ? pickMixed(bank.items, run.items.slice(0, run.index), state, history)
+      : pickAnotherForMark(bank.items, currentItem.marks[0], state, history)
     if (!replacement) return
     sequence.current += 1
     setRun(session.replaceItem(run, replacement, sequence.current))
