@@ -346,17 +346,24 @@ test.describe("on a touch phone", () => {
   const { viewport, userAgent, deviceScaleFactor } = devices["Pixel 7"]
   test.use({ viewport, userAgent, deviceScaleFactor, hasTouch: true, isMobile: true })
 
+  function tapKey(page: Page, name: string) {
+    return page.getByRole("group", { name: "마크다운 기호 입력" })
+      .getByRole("button", { name, exact: true }).tap()
+  }
+
+  async function fillHeadings(page: Page) {
+    for (const depth of [1, 2, 2]) {
+      if (depth === 2) await tapKey(page, "다음 칸")
+      for (let i = 0; i < depth; i++) await tapKey(page, "#")
+      await tapKey(page, "공백")
+    }
+  }
+
   test("fills and corrects a document with the on-screen keys alone", async ({ page }) => {
     await page.goto("./practice?doc=ko-heading-moa-memo-readme")
-    const keys = page.getByRole("group", { name: "마크다운 기호 입력" })
-    const tap = (name: string) => keys.getByRole("button", { name, exact: true }).tap()
-    await tap("*")
-    await tap("앞 글자 지우기")
-    for (const depth of [1, 2, 2]) {
-      if (depth === 2) await tap("다음 칸")
-      for (let i = 0; i < depth; i++) await tap("#")
-      await tap("공백")
-    }
+    await tapKey(page, "*")
+    await tapKey(page, "앞 글자 지우기")
+    await fillHeadings(page)
     await expect(editorContent(page)).not.toBeFocused()
     await expect.poll(() => page.evaluate(() => {
       const slot = document.querySelector(".cm-mark-slot--active")!.getBoundingClientRect()
@@ -366,6 +373,30 @@ test.describe("on a touch phone", () => {
     await page.getByTestId("check").tap()
     await expect(page.getByTestId("rd-bar")).toHaveAttribute("data-tone", "pass")
   })
+
+  for (const how of ["language", "back"] as const)
+    test(`a keyboard step to the next document leaves later touches alone: ${how}`, async ({ page }) => {
+      await page.goto("./practice?doc=ko-heading-moa-memo-readme")
+      const practice = page.getByTestId("practice")
+      await fillHeadings(page)
+      await page.getByTestId("check").tap()
+      await page.getByTestId("next").press("Enter")
+      await expect(practice).not.toHaveAttribute("data-problem-id", "ko-heading-moa-memo-readme")
+      await expect(editorContent(page)).toBeFocused()
+      if (how === "language") {
+        const korean = await practice.getAttribute("data-problem-id")
+        await page.locator(".mobile-menu").tap()
+        await page.getByTestId("lang-toggle").tap()
+        await expect(practice).not.toHaveAttribute("data-problem-id", korean!)
+      } else {
+        await page.locator(".rd-logo").tap()
+        await expect(practice).toBeHidden()
+        await page.goBack()
+      }
+      await expect(editorContent(page)).toBeVisible()
+      await page.waitForTimeout(300)
+      await expect(editorContent(page)).not.toBeFocused()
+    })
 
   test("⑨ hides Ctrl+↵ and gives the editor chips a finger's height", async ({ page }) => {
     await page.goto("./")
