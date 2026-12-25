@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises"
-import { dirname, resolve } from "node:path"
+import { resolve } from "node:path"
 import { gzipSync } from "node:zlib"
-import { parseSync } from "vite"
+import { pageScripts, staticScripts, verifyScreen } from "./build/staticScripts.mjs"
 
 const assetsDir = resolve(process.cwd(), "dist/assets")
 const javascriptFiles = (await readdir(assetsDir))
@@ -14,50 +14,30 @@ if (javascriptFiles.length === 0) {
 
 const scripts = new Map(await Promise.all(javascriptFiles.map(async (file) => {
   const path = resolve(assetsDir, file)
-  return [path, await readFile(path, "utf8")]
+  return [file, await readFile(path, "utf8")]
 })))
 const bundle = [...scripts.values()].join("\n")
 
-// Follow the entry and modulepreloads, including static re-exports. Dynamic
-// import URLs also occur as strings in Vite's preload tables.
 const home = await readFile("dist/index.html", "utf8")
-const initial = new Set()
-for (const [tag] of home.matchAll(/<(?:script|link)\b[^>]*>/g)) {
-  if (tag.startsWith("<link") && !tag.includes('rel="modulepreload"')) continue
-  const asset = tag.match(/(?:src|href)="[^"]*\/assets\/([^"]+\.js)"/)?.[1]
-  if (asset) initial.add(resolve(assetsDir, asset))
-}
-if (!initial.size) throw new Error("Missing initial JavaScript")
-function staticScripts(roots) {
-  const files = new Set(roots)
-  for (const path of files) {
-    const code = scripts.get(path)
-    if (!code) throw new Error(`Missing static dependency: ${path}`)
-    if (code.includes("cm-editor") || code.includes("__nabimdReadDocumentForE2E")) {
-      throw new Error(`Editor in home JavaScript: ${path}`)
-    }
-    const { staticImports, staticExports } = parseSync(path, code).module
-    const exports = staticExports.flatMap((entry) => entry.entries)
-    for (const { moduleRequest } of [...staticImports, ...exports]) {
-      if (moduleRequest) files.add(resolve(dirname(path), moduleRequest.value))
-    }
-  }
-  return files
-}
+const { base, entries, preloads } = pageScripts(home, "index.html")
+const initial = staticScripts(scripts, [...entries, ...preloads])
 
 // Home also requests the selected bank. Check both languages for editor
 // imports, but only charge the entry's static graph to the initial budget.
 const banks = javascriptFiles.filter((file) => /^bank(En|Ko)-/.test(file))
-staticScripts(banks.map((file) => resolve(assetsDir, file)))
+for (const file of [...initial, ...staticScripts(scripts, banks)]) {
+  const code = scripts.get(file)
+  if (code.includes("cm-editor") || code.includes("__nabimdReadDocumentForE2E")) {
+    throw new Error(`Editor in home JavaScript: ${file}`)
+  }
+}
 let gzipBytes = 0
-for (const file of staticScripts(initial)) gzipBytes += gzipSync(scripts.get(file)).length
+for (const file of initial) gzipBytes += gzipSync(scripts.get(file)).length
 const limit = 160_000
 if (gzipBytes >= limit) throw new Error(`Initial JS gzip ${gzipBytes} exceeds budget of ${limit}`)
 for (const [page, screen] of [["practice.html", "PracticeScreen"], ["test/index.html", "TestScreen"]]) {
   const html = await readFile(`dist/${page}`, "utf8")
-  if (!new RegExp(`rel="modulepreload"[^>]*/assets/${screen}-`).test(html)) {
-    throw new Error(`${page} must preload ${screen}`)
-  }
+  verifyScreen(scripts, html, screen, page, base)
 }
 console.log(`Initial JS excludes the editor, gzip ${gzipBytes} bytes (limit ${limit}).`)
 
