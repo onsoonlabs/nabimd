@@ -44,6 +44,22 @@ it("updates the wide preview and skips it while the Markdown tool is active", as
   expect(screen.getByRole("cell")).toHaveTextContent("13")
 })
 
+it("draws a large table once typing pauses while the source stays current", () => {
+  vi.useFakeTimers()
+  onTestFinished(() => { vi.useRealTimers() })
+  const { container } = render(<LanguageProvider initialLang="en"><ConvertScreen /></LanguageProvider>)
+  const input = screen.getByRole("textbox")
+  const rows = "Name\n" + "Alice\n".repeat(1000)
+  fireEvent.change(input, { target: { value: rows + "First" } })
+  act(() => { vi.advanceTimersByTime(399) })
+  fireEvent.change(input, { target: { value: rows + "Last" } })
+  act(() => { vi.advanceTimersByTime(399) })
+  expect(container.querySelector("table")).toBeNull()
+  expect(container.querySelector("pre")).toHaveTextContent("Last")
+  act(() => { vi.advanceTimersByTime(1) })
+  expect([...container.querySelectorAll("td")].at(-1)).toHaveTextContent("Last")
+})
+
 it("copies numeric alignment and recalculates it when the header changes", async () => {
   const user = userEvent.setup()
   const { container } = render(

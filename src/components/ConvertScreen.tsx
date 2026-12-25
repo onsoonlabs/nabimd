@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useEffect, useMemo, useState } from "react"
+import { memo, useEffect, useMemo, useState } from "react"
 import { convert } from "../app/convert"
 import { navigate } from "../app/routes"
 import { useText } from "../i18n/useText"
@@ -8,12 +8,22 @@ import { useRenderLabels } from "./useRenderLabels"
 
 const TableBody = memo(RenderedDocumentBody)
 
+// Rendering thousands of rows blocks typing for about a second, and a deferred
+// render still starts before the next paint. Draw large tables after a pause.
+const LARGE_SOURCE = 4000
+const PAUSE_MS = 400
+
 function TablePreview({ source }: { source: string }) {
   const labels = useRenderLabels()
-  const deferredSource = useDeferredValue(source)
+  const [settled, settle] = useState(source)
+  const large = source.length > LARGE_SOURCE
+  useEffect(() => {
+    const timer = setTimeout(() => settle(source), large ? PAUSE_MS : 0)
+    return () => clearTimeout(timer)
+  }, [source, large])
   return (
     <div className="rd-doc">
-      <TableBody source={deferredSource} labels={labels} />
+      <TableBody source={large ? settled : source} labels={labels} />
     </div>
   )
 }
