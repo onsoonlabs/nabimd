@@ -38,7 +38,7 @@ Check (⌘↩ or Ctrl+↩).
   The English task list guide links to bulleted list practice.
   **Today's five** favours marks you have not tried and ends with a summary
   of what you wrote.
-- **Two languages.** There are 158 Korean documents and 316 English documents.
+- **Two languages.** There are 166 Korean documents and 316 English documents.
   Each language's documents load as their own chunk.
 
 ![Korean home page with a heading puzzle on the open book, today’s five and the one-minute test](docs/design/2026-11-redesign/readme/home-ko-1280x800.png)

@@ -36,10 +36,10 @@ describe("English bank", () => {
 })
 
 describe("Korean bank", () => {
-  it("serves the Korean bank v1: 134 single-mark and 24 mixed documents", async () => {
+  it("serves the Korean bank v1: 134 single-mark and 32 mixed documents", async () => {
     const items = await loadBank("ko")
     expect(items.filter((item) => !item.mixed)).toHaveLength(134)
-    expect(items.filter((item) => item.mixed)).toHaveLength(24)
+    expect(items.filter((item) => item.mixed)).toHaveLength(32)
     for (const mark of MARKS) {
       expect(items.filter((item) => !item.mixed && item.marks[0] === mark).length, mark).toBeGreaterThanOrEqual(8)
     }

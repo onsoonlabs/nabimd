@@ -8,13 +8,13 @@ import { koCards, koCardsByMark, koMixedCards, koProblems } from "./index"
 import { lintKoCard } from "./lint"
 
 describe("한국어 문제은행 v1", () => {
-  it("기호 12개마다 8장 이상이고 혼합이 24장이다", () => {
+  it("기호 12개마다 8장 이상이고 혼합이 32장이다", () => {
     expect(Object.keys(koCardsByMark).sort()).toEqual([...KO_MARKS].sort())
     for (const mark of KO_MARKS) {
       expect(koCardsByMark[mark].length, mark).toBeGreaterThanOrEqual(8)
       expect(koCardsByMark[mark].every((card) => card.marks.join() === mark), mark).toBe(true)
     }
-    expect(koMixedCards).toHaveLength(24)
+    expect(koMixedCards).toHaveLength(32)
     for (const card of koMixedCards) {
       expect(card.marks.length, card.problem.id).toBeGreaterThanOrEqual(2)
       expect(card.marks.length, card.problem.id).toBeLessThanOrEqual(3)

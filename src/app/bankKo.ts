@@ -46,7 +46,7 @@ export function itemsFromKoBank(bank: KoBank): PracticeItem[] {
   ]
 }
 
-/** Korean mode serves the Korean bank v1: 134 single-mark and 24 mixed documents. */
+/** Korean mode serves the Korean bank v1: 134 single-mark and 32 mixed documents. */
 export function koreanItems(): PracticeItem[] {
   return itemsFromKoBank({ koCardsByMark, koMixedCards })
 }
