@@ -52,6 +52,7 @@ export function AppHeader({
           if (event.metaKey || event.ctrlKey || event.shiftKey) return
           event.preventDefault()
           setMenu(null)
+          rememberNavigationFocus(event.currentTarget)
           navigate({ name: "home" })
         }}
       >
@@ -74,7 +75,7 @@ export function AppHeader({
                 if (route.name === "practice" && (name === "guide" || name === "collection"))
                   onPanel(name)
                 else if (name !== "practice" || route.name !== "practice") {
-                  if (name === "practice") rememberNavigationFocus(open ? menuButton.current : e.currentTarget)
+                  rememberNavigationFocus(open ? menuButton.current : e.currentTarget)
                   navigate(dest)
                 }
               }}
@@ -91,7 +92,10 @@ export function AppHeader({
           event.currentTarget.focus()
           setMenu(null)
           if (route.name === "practice") onPanel("collection")
-          else navigate({ name: "collection" })
+          else {
+            rememberNavigationFocus(event.currentTarget)
+            navigate({ name: "collection" })
+          }
         }}
       >
         {t("nav.collection")}
@@ -104,7 +108,7 @@ export function AppHeader({
           data-testid="lang-toggle"
           lang={lang === "ko" ? "en" : "ko"}
           type="button"
-          onClick={() => {
+          onClick={(event) => {
             const next = lang === "ko" ? "en" : "ko"
             setLang(next)
             if (route.name === "guide") navigate({ ...route, lang: next })
@@ -112,6 +116,8 @@ export function AppHeader({
               navigate({ ...route, lang: next }, { replace: true })
             }
             closeMenu()
+            // Practice opens another document, so its editor takes over from here.
+            rememberNavigationFocus(open ? menuButton.current : event.currentTarget)
           }}
         >
           {t("lang.toggle")}

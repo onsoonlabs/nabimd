@@ -105,6 +105,21 @@ it("counts only occupied tiles in a jump label while repairing a flagged group",
   expect(first).toHaveAccessibleName("1, 1번째 줄, 채움")
 })
 
+it("names every group filled when a retry passes with another valid marker", async () => {
+  const doc = koCardsByMark.bold[0]!.problem
+  const { click, view } = await openSheet("ko", doc.id)
+  fireEvent.click(screen.getByRole("button", { name: "전체 문서" }))
+  await click("check")
+  act(() => view.dispatch({
+    changes: { from: 0, to: view.state.doc.length, insert: doc.target.replaceAll("**", "__") },
+  }))
+  await click("check")
+  expect(screen.getByTestId("rd-bar")).toHaveAttribute("data-tone", "pass")
+  const buttons = [...document.querySelectorAll(".puzzle-jump button")]
+  expect(buttons.length).toBeGreaterThan(0)
+  for (const button of buttons) expect(button.getAttribute("aria-label")).toMatch(/, 채움$/)
+})
+
 it("observes retry feedback once across edits and disconnects on leaving the sheet", async () => {
   const { click, view } = await openSheet("ko", "ko-heading-moa-memo-readme")
   const feedback = document.querySelector(".puzzle-feedback")!

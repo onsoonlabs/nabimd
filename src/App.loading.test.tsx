@@ -84,7 +84,35 @@ it("keeps the clear confirmation focused when the minute runs out", async () => 
     fireEvent(document, new Event("visibilitychange"))
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("5개 중 0개 맞힘")
     expect(confirmation).toHaveFocus()
+    expect(document.querySelector("#quiz-question")).toHaveTextContent("5개 중 0개 맞힘")
   } finally {
     clock.mockRestore()
+  }
+})
+
+it.each(["the language button", "the logo and back"])("types into the document opened by %s", async (trigger) => {
+  localStorage.setItem(LANG_STORAGE_KEY, "ko")
+  history.replaceState(null, "", "/practice")
+  const user = userEvent.setup()
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("pointer: fine"),
+    addListener() {},
+    removeListener() {},
+  }))
+  try {
+    render(<App />)
+    await screen.findByRole("textbox")
+    const before = screen.getByTestId("practice").dataset.problemId
+    if (trigger === "the language button") {
+      await user.click(screen.getByTestId("lang-toggle"))
+      await waitFor(() => expect(screen.getByTestId("practice").dataset.problemId).not.toBe(before))
+    } else {
+      await user.click(document.querySelector(".rd-logo")!)
+      await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull())
+      history.back()
+    }
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveFocus())
+  } finally {
+    vi.unstubAllGlobals()
   }
 })
