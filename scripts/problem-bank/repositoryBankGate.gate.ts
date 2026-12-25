@@ -12,6 +12,7 @@ import {
 } from "./batchArtifactSupport"
 import {
   evaluateBankGate,
+  evaluateBatchEvidence,
   loadBatchDirectories,
   publishedBatchHistory,
   verifyLegacyEvidence,
@@ -128,7 +129,8 @@ function sequenceErrors(loaded: LoadedBatch[]) {
 }
 
 function repositoryEvidenceErrors(loaded: LoadedBatch[]) {
-  return loaded.flatMap(({ normalized, reviews = [], editorial, loaderErrors = [] }) => {
+  return loaded.flatMap((batch) => {
+    const { normalized, reviews = [], editorial, loaderErrors = [] } = batch
     const { batchId, sequence } = normalized ?? {}
     if (loaderErrors.length || typeof sequence !== "number" || sequence < PROVENANCE_MIN_SEQUENCE) {
       return loaderErrors
@@ -141,6 +143,11 @@ function repositoryEvidenceErrors(loaded: LoadedBatch[]) {
       errors.push(...provenanceErrors({
         ...context, record: editorial, role: "editorial", label: "Editorial",
       }))
+      // publishedBatchHistory drops unpublished batches, so check every editorial decision here.
+      if (new Set(reviews.map((review) => review.reviewerId)).size < 2) {
+        errors.push("Editorial decisions require 2 independent reviews")
+      }
+      errors.push(...evaluateBatchEvidence(batch).errors)
     }
     errors.push(...batchSourceErrors(reviews, editorial))
     return errors.map((error) => `${batchId}: ${error}`)
@@ -168,6 +175,17 @@ describe("repository-wide problem-bank integrity", () => {
       editorial: null,
     }])
     expect(errors).toContainEqual(expect.stringContaining("requires exactly one of sourceBuzzEventId and source"))
+  })
+
+  it.each<[string, (batch: LoadedBatch) => void, string]>([
+    ["one review", (batch) => { batch.reviews!.pop() }, "require 2 independent reviews"],
+    ["a reviewer as editor", (batch) => {
+      batch.editorial!.editorialActor = batch.reviews![0]!.reviewerId
+    }, "Editorial actor must differ from reviewers"],
+  ])("rejects an unpublished editorial decision with %s", (_, change, expected) => {
+    const batch = structuredClone(batches.at(-1)!)
+    change(batch)
+    expect(repositoryEvidenceErrors([batch])).toContainEqual(expect.stringContaining(expected))
   })
 
   it.each([21, 22])("rejects a new batch that claims sequence %i", (sequence) => {
