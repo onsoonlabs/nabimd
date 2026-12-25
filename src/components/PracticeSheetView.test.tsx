@@ -2,7 +2,7 @@ import { redo, undo } from "@codemirror/commands"
 import { EditorView } from "@codemirror/view"
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { expect, it } from "vitest"
+import { expect, it, onTestFinished, vi } from "vitest"
 import { App } from "../App"
 import { koreanItems } from "../app/bankKo"
 import { usePracticeSheet } from "../app/practiceSheet"
@@ -91,6 +91,41 @@ it("names jump buttons by visible number, line, group and fill state", async () 
   expect(buttons[0]).toHaveAccessibleName("1, Line 1, group 1, filled")
   expect(buttons[1]).toHaveAccessibleName("2, Line 1, group 2, empty")
   expect(buttons[0]?.textContent).toBe("1")
+})
+
+it("counts only occupied tiles in a jump label while repairing a flagged group", async () => {
+  const { click, view } = await openSheet("ko", "ko-heading-moa-memo-readme")
+  fireEvent.click(screen.getByRole("button", { name: "전체 문서" }))
+  const first = document.querySelector(".puzzle-jump button")
+  act(() => view.dispatch(view.state.replaceSelection("#*")))
+  expect(first).toHaveAccessibleName("1, 1번째 줄, 채움")
+  await click("check")
+  expect(first).toHaveAccessibleName("1, 1번째 줄, 일부 채움")
+  act(() => view.dispatch({ changes: { from: 1, to: 2, insert: " " } }))
+  expect(first).toHaveAccessibleName("1, 1번째 줄, 채움")
+})
+
+it("observes retry feedback once across edits and disconnects on leaving the sheet", async () => {
+  const { click, view } = await openSheet("ko", "ko-heading-moa-memo-readme")
+  const feedback = document.querySelector(".puzzle-feedback")!
+  const registrations: Array<() => void> = []
+  vi.stubGlobal("ResizeObserver", class {
+    disconnect = vi.fn()
+    observe(node: Element) {
+      if (node === feedback) registrations.push(this.disconnect)
+    }
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  await click("check")
+  for (const char of "# ") act(() => view.dispatch(view.state.replaceSelection(char)))
+  expect(registrations).toHaveLength(1)
+  expect(registrations[0]).not.toHaveBeenCalled()
+  expect(feedback).toHaveStyle({ position: "sticky" })
+  await click("another")
+  expect(registrations[0]).toHaveBeenCalledOnce()
+  expect(feedback).not.toHaveAttribute("style")
 })
 
 it("focuses the named answer once and leaves the editor next in tab order", async () => {

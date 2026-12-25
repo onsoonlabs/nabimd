@@ -6,7 +6,6 @@ import {
   type ReactNode,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -27,7 +26,7 @@ import type { TextKey } from "../i18n/ko"
 import { describePuzzleGroup, describePuzzlePlace, type Translate } from "../i18n/text"
 import { useText } from "../i18n/useText"
 import { type LangProgress, markState } from "../progress/learning"
-import { alignMarkSlots, markSlotsOf, puzzleCursor, type MarkSlot } from "../editor/markSlots"
+import { jumpSlotsOf, markSlotsOf, puzzleCursor, type JumpSlot } from "../editor/markSlots"
 import { InlineCode } from "./InlineCode"
 import { focusOnMount } from "./focusOnMount"
 import { useMarkdownKeys } from "./MarkdownKeys"
@@ -64,6 +63,56 @@ function pinnedFeedback() {
   return feedback?.style.position === "sticky" ? feedback : null
 }
 
+// React runs the ref cleanup when retry ends or the status element is replaced.
+function pinRetryFeedback(message: HTMLParagraphElement | null) {
+  const feedback = message?.closest<HTMLElement>(".puzzle-feedback")
+  const review = feedback?.closest<HTMLElement>(".rd-review")
+  const bar = review?.nextElementSibling
+  const editor = review?.querySelector(".rd-review__editor")
+  if (!message?.textContent || !feedback || !review || !(bar instanceof HTMLElement) || !editor) return
+
+  const viewport = window.visualViewport
+  const paint = () => {
+    const stuck = feedback.getBoundingClientRect().top < editor.getBoundingClientRect().bottom - 1
+    feedback.style.backgroundColor = stuck ? "var(--card)" : ""
+  }
+  const update = () => {
+    const keyboard = viewport ? innerHeight - viewport.height - viewport.offsetTop : 0
+    const keypad = getComputedStyle(bar).position === "relative" ? 0 : bar.offsetHeight
+    feedback.style.bottom = `${Math.max(keyboard, keypad)}px`
+    const compact = keyboard > 0 || innerHeight <= 500
+    message.style.maxHeight = compact ? "min(3lh, 20dvh)" : ""
+    message.style.overflow = compact ? "auto" : ""
+    // Let the sticky item travel across the editor while reserving its own row.
+    const grid = getComputedStyle(review).display === "grid"
+    feedback.style.gridRow = grid ? "2 / 4" : ""
+    feedback.style.alignSelf = grid ? "end" : ""
+    review.style.gridTemplateRows = grid ? `auto auto ${feedback.offsetHeight}px` : ""
+    paint()
+  }
+  feedback.style.position = "sticky"
+  feedback.style.zIndex = "3"
+  update()
+  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update)
+  observer?.observe(bar)
+  observer?.observe(feedback)
+  window.addEventListener("scroll", paint)
+  window.addEventListener("resize", update)
+  viewport?.addEventListener("resize", update)
+  viewport?.addEventListener("scroll", update)
+  return () => {
+    observer?.disconnect()
+    window.removeEventListener("scroll", paint)
+    window.removeEventListener("resize", update)
+    viewport?.removeEventListener("resize", update)
+    viewport?.removeEventListener("scroll", update)
+    message.style.maxHeight = ""
+    message.style.overflow = ""
+    feedback.removeAttribute("style")
+    review.style.gridTemplateRows = ""
+  }
+}
+
 function practiceBounds() {
   const top = document.querySelector(".rd-header")?.getBoundingClientRect().bottom ?? 0
   const bottom = Math.min(
@@ -76,13 +125,12 @@ function practiceBounds() {
 
 type Cursor = ReturnType<typeof puzzleCursor>
 
-function jumpLabel(slot: MarkSlot, draft: string, t: Translate) {
-  const length = [...draft.slice(slot.from, slot.to)].length
+function jumpLabel({ slot, filled }: JumpSlot, t: Translate) {
   const count = (slot.expected ?? slot.markers).length
   return t("puzzle.jump", {
     number: slot.id + 1,
     where: describePuzzleGroup(slot, t),
-    state: t(length === 0 ? "puzzle.empty" : length < count ? "puzzle.partial" : "puzzle.filled"),
+    state: t(filled === 0 ? "puzzle.empty" : filled < count ? "puzzle.partial" : "puzzle.filled"),
   })
 }
 
@@ -290,8 +338,11 @@ function ReviewSheet({
   const { target } = sheet.item.problem
   const { clearRetryPreview } = sheet
   const [expanded, setExpanded] = useState(false)
+  const [jumpSlots, setJumpSlots] = useState<readonly JumpSlot[]>()
   const [follow] = useState(() =>
     EditorView.updateListener.of((update) => {
+      const slots = jumpSlotsOf(update.state)
+      if (slots !== jumpSlotsOf(update.startState)) setJumpSlots(slots)
       if (update.docChanged && update.transactions.some((tr) => tr.isUserEvent("undo"))) {
         clearRetryPreview()
       }
@@ -332,57 +383,6 @@ function ReviewSheet({
   }, [cursor, fill, expanded, sheet.verdict, sheet.answerShown, sheet.draft, viewRef])
 
   const { verdict, markSlots } = sheet
-  useLayoutEffect(() => {
-    const review = sheetRef.current
-    if (verdict?.kind !== "retry" || !review) return
-    const bar = review.nextElementSibling
-    const feedback = review.querySelector<HTMLElement>(".puzzle-feedback")
-    const editor = review.querySelector(".rd-review__editor")
-    const message = feedback?.querySelector<HTMLElement>(".rd-bar__status")
-    if (!(bar instanceof HTMLElement) || !feedback || !editor || !message?.textContent) return
-
-    const viewport = window.visualViewport
-    const paint = () => {
-      const stuck = feedback.getBoundingClientRect().top < editor.getBoundingClientRect().bottom - 1
-      feedback.style.backgroundColor = stuck ? "var(--card)" : ""
-    }
-    const update = () => {
-      const keyboard = viewport ? innerHeight - viewport.height - viewport.offsetTop : 0
-      const keypad = getComputedStyle(bar).position === "relative" ? 0 : bar.offsetHeight
-      feedback.style.bottom = `${Math.max(keyboard, keypad)}px`
-      const compact = keyboard > 0 || innerHeight <= 500
-      message.style.maxHeight = compact ? "min(3lh, 20dvh)" : ""
-      message.style.overflow = compact ? "auto" : ""
-      // Let the sticky item travel across the editor while reserving its own row.
-      const grid = getComputedStyle(review).display === "grid"
-      feedback.style.gridRow = grid ? "2 / 4" : ""
-      feedback.style.alignSelf = grid ? "end" : ""
-      review.style.gridTemplateRows = grid ? `auto auto ${feedback.offsetHeight}px` : ""
-      paint()
-    }
-    feedback.style.position = "sticky"
-    feedback.style.zIndex = "3"
-    update()
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update)
-    observer?.observe(bar)
-    observer?.observe(feedback)
-    window.addEventListener("scroll", paint)
-    window.addEventListener("resize", update)
-    viewport?.addEventListener("resize", update)
-    viewport?.addEventListener("scroll", update)
-    return () => {
-      observer?.disconnect()
-      window.removeEventListener("scroll", paint)
-      window.removeEventListener("resize", update)
-      viewport?.removeEventListener("resize", update)
-      viewport?.removeEventListener("scroll", update)
-      message.style.maxHeight = ""
-      message.style.overflow = ""
-      feedback.removeAttribute("style")
-      review.style.gridTemplateRows = ""
-    }
-  }, [verdict, status])
-
   const check = useMemo(() => checkMarks(verdict, markSlots), [verdict, markSlots])
   useEffect(() => {
     setMarks(check)
@@ -509,20 +509,20 @@ function ReviewSheet({
       </div>
       {expanded && markSlots && (
         <div className="puzzle-jump">
-          {alignMarkSlots(sheet.draft, markSlots)?.map((slot) => (
+          {jumpSlots?.map((jump) => (
             <button
-              key={slot.id}
+              key={jump.slot.id}
               type="button"
-              aria-label={jumpLabel(slot, sheet.draft, t)}
-              aria-pressed={cursor?.index === slot.id}
+              aria-label={jumpLabel(jump, t)}
+              aria-pressed={cursor?.index === jump.slot.id}
               onClick={() => {
                 const view = viewRef.current
-                const current = view && markSlotsOf(view)[slot.id]
+                const current = view && markSlotsOf(view)[jump.slot.id]
                 if (view && current) view.dispatch({ selection: { anchor: current.to } })
                 setExpanded(false)
               }}
             >
-              {slot.id + 1}
+              {jump.slot.id + 1}
             </button>
           ))}
         </div>
@@ -781,6 +781,7 @@ export function PracticeSheetView({
       aria-live="polite"
       className="rd-bar__status"
       data-testid="rd-status"
+      ref={retry ? pinRetryFeedback : null}
       role="status"
     >
       {sheet.hintStep === 1 ? (
