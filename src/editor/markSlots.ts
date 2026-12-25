@@ -127,7 +127,7 @@ export function alignMarkSlots(doc: string, source: MarkdownBlankGuideSource): M
   return slots
 }
 
-type SlotState = {
+type SlotData = {
   slots: readonly MarkSlot[]
   /** Slot ids a failed check sent the learner to and that are still unfixed. */
   flagged: ReadonlySet<number>
@@ -140,6 +140,12 @@ type SlotState = {
   stale: ReadonlySet<number>
   /** Grows with every jump so the arrival pulse can play again. */
   jumps: number
+}
+
+export type JumpSlot = { slot: MarkSlot; filled: number }
+
+type SlotState = SlotData & {
+  jumpSlots: readonly JumpSlot[]
   decorations: DecorationSet
 }
 
@@ -201,7 +207,8 @@ function slotAt(slots: readonly MarkSlot[], head: number): number {
   return slots.findIndex((slot) => head >= slot.from && head <= slot.to)
 }
 
-function decorate(state: Omit<SlotState, "decorations">, head: number, doc: Text) {
+function decorate(state: SlotData, head: number, doc: Text): SlotState {
+  const jumpSlots: JumpSlot[] = []
   if (state.slots[0]?.expected) {
     const ranges = []
     const lines = new Set<number>()
@@ -215,7 +222,9 @@ function decorate(state: Omit<SlotState, "decorations">, head: number, doc: Text
         cells.find((cell) => cell.extra && cell.offset + cell.value.length === head - slot.from) ??
         cells.find((cell) => cell.offset === head - slot.from) ??
         cells.at(-1)
+      let filled = 0
       for (const cell of cells) {
+        if (cell.value && !cell.extra) filled++
         const from = slot.from + cell.offset
         const active = inside && selected === cell
         const classes = [
@@ -233,6 +242,7 @@ function decorate(state: Omit<SlotState, "decorations">, head: number, doc: Text
             : Decoration.widget({ side: 1, widget: new EmptySlotWidget(classes) }).range(from),
         )
       }
+      jumpSlots.push({ slot, filled })
     }
     const current = doc.lineAt(head).from
     for (const start of lines) {
@@ -242,11 +252,12 @@ function decorate(state: Omit<SlotState, "decorations">, head: number, doc: Text
         }).range(start),
       )
     }
-    return Decoration.set(ranges, true)
+    return { ...state, jumpSlots, decorations: Decoration.set(ranges, true) }
   }
   const active = slotAt(state.slots, head)
-  return Decoration.set(
+  const decorations = Decoration.set(
     state.slots.map((slot, index) => {
+      jumpSlots.push({ slot, filled: [...doc.sliceString(slot.from, slot.to)].length })
       const className = [
         "cm-mark-slot",
         state.flagged.has(slot.id) ? "cm-mark-slot--flagged" : "",
@@ -265,6 +276,7 @@ function decorate(state: Omit<SlotState, "decorations">, head: number, doc: Text
     }),
     true,
   )
+  return { ...state, jumpSlots, decorations }
 }
 
 /** The problem's guides; present exactly while the editor is in fill mode. */
@@ -296,7 +308,7 @@ const slotField = StateField.define<SlotState>({
       stale: new Set<number>(),
       jumps: 0,
     }
-    return { ...base, decorations: decorate(base, state.selection.main.head, state.doc) }
+    return decorate(base, state.selection.main.head, state.doc)
   },
   update(value, transaction) {
     let { slots, flagged, stale, jumps } = value
@@ -350,10 +362,7 @@ const slotField = StateField.define<SlotState>({
       return value
     }
     const base = { slots, flagged, stale, jumps }
-    return {
-      ...base,
-      decorations: decorate(base, transaction.state.selection.main.head, transaction.state.doc),
-    }
+    return decorate(base, transaction.state.selection.main.head, transaction.state.doc)
   },
   provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
 })
@@ -425,6 +434,10 @@ function lock(source: MarkdownBlankGuideSource, isExternal: (transaction: Transa
 /** The live slots, or an empty list when the editor is not in fill mode. */
 export function markSlotsOf(view: EditorView): readonly MarkSlot[] {
   return view.state.field(slotField, false)?.slots ?? []
+}
+
+export function jumpSlotsOf(state: EditorState) {
+  return state.field(slotField, false)?.jumpSlots
 }
 
 function slotRepair(view: EditorView, slot: MarkSlot) {
