@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it, vi } from "vitest"
 import { App } from "./App"
@@ -30,4 +30,61 @@ it("retries a failed practice import without leaving today's five", async () => 
   expect(screen.getByTestId("run-progress")).toHaveTextContent("1/5")
   expect(screen.getByTestId("practice")).toHaveAttribute("data-problem-id", firstId)
   expect(location.pathname).toBe("/practice")
+})
+
+async function openClearConfirmation(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByTestId("settings"))
+  await user.click(screen.getByTestId("clear-progress"))
+  const confirmation = screen.getByText("이 브라우저의 진도와 도감, 학습일을 모두 지운다.")
+  expect(confirmation).toHaveFocus()
+  return confirmation
+}
+
+it("keeps the clear confirmation focused when the practice import finishes", async () => {
+  localStorage.setItem(LANG_STORAGE_KEY, "ko")
+  history.replaceState(null, "", "/practice")
+  const user = userEvent.setup()
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("pointer: fine"),
+    addListener() {},
+    removeListener() {},
+  }))
+  let finish!: () => void
+  const pending = new Promise<void>((resolve) => { finish = resolve })
+  vi.doMock("./components/PracticeScreen", async (importOriginal) => {
+    await pending
+    return importOriginal()
+  })
+  try {
+    render(<App />)
+    const confirmation = await openClearConfirmation(user)
+    expect(screen.getByText("문서를 불러오는 중이다.")).toBeInTheDocument()
+    finish()
+    await screen.findByRole("textbox")
+    expect(confirmation).toHaveFocus()
+    expect(screen.getByTestId("clear-progress-confirm")).toBeInTheDocument()
+  } finally {
+    vi.doUnmock("./components/PracticeScreen")
+    vi.unstubAllGlobals()
+  }
+})
+
+it("keeps the clear confirmation focused when the minute runs out", async () => {
+  localStorage.setItem(LANG_STORAGE_KEY, "ko")
+  history.replaceState(null, "", "/test")
+  const user = userEvent.setup()
+  render(<App />)
+  const start = await screen.findByRole("button", { name: "테스트 시작" })
+  await waitFor(() => expect(start).toBeEnabled())
+  await user.click(start)
+  expect(screen.getByRole("timer")).toBeInTheDocument()
+  const confirmation = await openClearConfirmation(user)
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61000)
+  try {
+    fireEvent(document, new Event("visibilitychange"))
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("5개 중 0개 맞힘")
+    expect(confirmation).toHaveFocus()
+  } finally {
+    clock.mockRestore()
+  }
 })

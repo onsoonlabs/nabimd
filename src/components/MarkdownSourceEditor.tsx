@@ -42,6 +42,7 @@ import {
   type MarkdownBlankGuideSource,
 } from "../editor/markdownBlankGuides"
 import { resolveReadlineNavigationKeymap } from "./editorKeyboard"
+import { canTakeScreenFocus } from "./focusOnMount"
 import { createActionKeyBindings } from "./keyboardShortcut"
 
 const externalChange = Annotation.define<boolean>()
@@ -225,7 +226,7 @@ export function MarkdownSourceEditor(props: MarkdownSourceEditorProps) {
         value: () => view.state.doc.toString(),
       })
     }
-    if (active) view.focus()
+    if (active && canTakeScreenFocus(view.dom)) view.focus()
 
     return () => {
       if (exposeE2eDocument) {
@@ -309,7 +310,8 @@ export function MarkdownSourceEditor(props: MarkdownSourceEditorProps) {
   }, [markSlotSource])
 
   useEffect(() => {
-    if (active) viewRef.current?.focus()
+    const view = viewRef.current
+    if (active && view && canTakeScreenFocus(view.dom)) view.focus()
   }, [active])
 
   useEffect(() => {

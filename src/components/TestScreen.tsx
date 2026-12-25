@@ -7,7 +7,7 @@ import { derivePlaintextStarter } from "../content/plaintextStarter"
 import { normalizeWonSign } from "../editor/koreanInput"
 import { useText } from "../i18n/useText"
 import { CopyButton } from "./CopyButton"
-import { focusOnMount } from "./focusOnMount"
+import { canTakeScreenFocus, focusOnMount } from "./focusOnMount"
 import { MarkdownKeys } from "./MarkdownKeys"
 import { RenderedDocumentBody } from "./RenderedDocument"
 import { useRenderLabels } from "./useRenderLabels"
@@ -60,7 +60,8 @@ export function TestScreen({ bank }: { bank: BankState }) {
   const finished = !!end && (!seconds || !item)
   const goal = useMemo(() => (item ? derivePlaintextStarter(item.line) : ""), [item])
   useEffect(() => {
-    if (finished) scoreHeading.current?.focus()
+    const heading = scoreHeading.current
+    if (finished && heading && canTakeScreenFocus(heading)) heading.focus()
   }, [finished])
   useEffect(() => {
     let live = true

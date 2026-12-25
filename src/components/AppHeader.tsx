@@ -2,7 +2,7 @@ import { Menu, X } from "lucide-react"
 import { type ReactNode, useRef, useState } from "react"
 import { navigate, routeHref, type Route } from "../app/routes"
 import { useText } from "../i18n/useText"
-import { focusOnMount } from "./focusOnMount"
+import { focusOnMount, rememberNavigationFocus } from "./focusOnMount"
 
 export type Panel = "collection" | "guide"
 
@@ -73,7 +73,10 @@ export function AppHeader({
                 closeMenu()
                 if (route.name === "practice" && (name === "guide" || name === "collection"))
                   onPanel(name)
-                else if (name !== "practice" || route.name !== "practice") navigate(dest)
+                else if (name !== "practice" || route.name !== "practice") {
+                  if (name === "practice") rememberNavigationFocus(open ? menuButton.current : e.currentTarget)
+                  navigate(dest)
+                }
               }}
             >
               {t(`nav.${name}`)}
