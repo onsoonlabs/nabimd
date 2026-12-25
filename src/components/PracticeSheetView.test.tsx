@@ -1,6 +1,6 @@
 import { redo, undo } from "@codemirror/commands"
 import { EditorView } from "@codemirror/view"
-import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it } from "vitest"
 import { App } from "../App"
@@ -33,7 +33,12 @@ async function openSheet(lang = "ko", doc?: string) {
 
 it("announces each group on the same line without numbering a lone group", async () => {
   await openSheet("ko", "ko-mixed-camping-groceries")
-  const place = document.querySelector(".puzzle-feedback .visually-hidden[aria-live]")!
+  // The editor reports its first position after mounting.
+  const place = await waitFor(() => {
+    const element = document.querySelector(".puzzle-feedback .visually-hidden[aria-live]")
+    expect(element).not.toBeNull()
+    return element!
+  })
   expect(place.textContent).toBe("3번째 줄, 2칸 중 1번째")
   const next = screen.getByRole("button", { name: "다음 칸" })
   fireEvent.click(next)
@@ -45,7 +50,11 @@ it("announces each group on the same line without numbering a lone group", async
 it("announces only the currently highlighted key, including keypad switches", async () => {
   const { click, view } = await openSheet("ko", "ko-mixed-training-signup")
   const feedback = document.querySelector(".puzzle-feedback")!
-  const place = feedback.querySelector(".visually-hidden[aria-live]")!
+  const place = await waitFor(() => {
+    const element = feedback.querySelector(".visually-hidden[aria-live]")
+    expect(element).not.toBeNull()
+    return element!
+  })
   function needed(name: string) {
     const key = document.querySelector<HTMLElement>("[data-needed]")!
     expect(key).toHaveAccessibleDescription(/필요한 키/)
