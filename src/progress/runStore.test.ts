@@ -30,6 +30,32 @@ function twoTabs() {
 }
 
 describe("one run store per tab", () => {
+  it("keeps today's run from a newer bank intact until it expires", () => {
+    const { storage, first, second } = twoTabs()
+    const olderBank = bank.slice(1)
+    const local = (index: number) => ({ ...run(index), items: olderBank.slice(0, 5) })
+    const original = storage.getItem(key)!
+    expect(second.open("ko", olderBank)).toBeNull()
+    second.save(local(0))
+    second.save(local(1))
+    expect(storage.getItem(key)).toBe(original)
+    first.save(run(2))
+    const ahead = storage.getItem(key)!
+    expect(ahead).not.toBe(original)
+    expect(second.canContinue(local(1))).toBe(true)
+    expect(second.save(local(2))).toBe("skipped")
+    second.save(local(5))
+    expect(storage.getItem(key)).toBe(ahead)
+
+    expect(second.open("ko", olderBank, true)).toBeNull()
+    second.save(local(0))
+    expect(storage.getItem(key)).toBe(ahead)
+    storage.setItem(key, JSON.stringify({ ...JSON.parse(ahead), day: "2000-01-01" }))
+    expect(second.open("ko", olderBank)).toBeNull()
+    expect(second.save(local(1))).toBe("saved")
+    expect(second.open("ko", olderBank)?.index).toBe(1)
+  })
+
   it.each(["expired", "today", "empty"])("retries the opening read before choosing a set (%s)", (state) => {
     const storage = new MemoryStorage()
     if (state !== "empty") {
