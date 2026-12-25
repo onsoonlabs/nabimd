@@ -851,6 +851,11 @@ export function batchSourceErrors(reviews: JsonRecord[], editorial?: JsonRecord 
     if (reviews.length >= 2 && (!providers.has("claude") || !providers.has("gpt"))) {
       errors.push("PR comment reviews require both Claude and GPT")
     }
+    for (const key of ["reviewerId", "reviewRunId"]) {
+      if (new Set(reviews.map((review) => review[key])).size !== reviews.length) {
+        errors.push(`PR comment reviews must not share a ${key}`)
+      }
+    }
   }
   // Each PR runId must match its record, so compare record IDs across both transports.
   if (

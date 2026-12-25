@@ -1078,7 +1078,11 @@ async function loadBatchDirectory(batchDir, directoryName) {
   }
   try {
     const reviewDir = resolve(batchDir, "reviews")
-    const reviewFiles = (await readdir(reviewDir, { withFileTypes: true }))
+    const reviewEntries = await readdir(reviewDir, { withFileTypes: true })
+    for (const entry of reviewEntries) {
+      if (!entry.isFile()) loaderErrors.push(`Review entry must be a regular file: ${directoryName}/${entry.name}`)
+    }
+    const reviewFiles = reviewEntries
       .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
       .map((entry) => entry.name)
       .sort()
@@ -1145,6 +1149,8 @@ export async function loadBatchDirectories(bankRoot) {
     if (error?.code === "ENOENT") return []
     throw error
   }
+  const link = entries.find((entry) => entry.isSymbolicLink())
+  if (link) throw new Error(`Batch entry must not be a symbolic link: ${link.name}`)
   const directories = entries
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)

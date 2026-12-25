@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
-import { readFile } from "node:fs/promises"
+import { cp, mkdtemp, readdir, readFile, rename, rm, symlink } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
@@ -111,6 +112,21 @@ const editoriallyCompletedBatches = batches.filter(
 )
 const publishedBatches = publishedBatchHistory(editoriallyCompletedBatches)
 
+// Batches 1 to 21 predate provenance. A new batch cannot claim an old number to skip it.
+const LEGACY_BATCH_COUNT = 21
+
+function sequenceErrors(loaded: LoadedBatch[]) {
+  const sequences = loaded.map(({ normalized }) => normalized?.sequence)
+  const errors = sequences
+    .filter((sequence, index) => sequences.indexOf(sequence) !== index)
+    .map((sequence) => `Duplicate batch sequence: ${sequence}`)
+  const legacy = sequences.filter((sequence) => !(Number(sequence) >= PROVENANCE_MIN_SEQUENCE))
+  if (legacy.length > LEGACY_BATCH_COUNT) {
+    errors.push(`New batches must use sequence ${PROVENANCE_MIN_SEQUENCE} or later`)
+  }
+  return errors
+}
+
 function repositoryEvidenceErrors(loaded: LoadedBatch[]) {
   return loaded.flatMap(({ normalized, reviews = [], editorial, loaderErrors = [] }) => {
     const { batchId, sequence } = normalized ?? {}
@@ -134,6 +150,7 @@ function repositoryEvidenceErrors(loaded: LoadedBatch[]) {
 describe("repository-wide problem-bank integrity", () => {
   it("loads every batch and enforces current publication plus append-only history", () => {
     expect(repositoryEvidenceErrors(batches)).toEqual([])
+    expect(sequenceErrors(batches)).toEqual([])
     const result = evaluateBankGate({
       batches: publishedBatches,
       published,
@@ -151,6 +168,28 @@ describe("repository-wide problem-bank integrity", () => {
       editorial: null,
     }])
     expect(errors).toContainEqual(expect.stringContaining("requires exactly one of sourceBuzzEventId and source"))
+  })
+
+  it.each([21, 22])("rejects a new batch that claims sequence %i", (sequence) => {
+    expect(sequenceErrors([...batches, { normalized: { batchId: "new", sequence } }])).toContainEqual(
+      expect.stringContaining("New batches must use sequence"),
+    )
+  })
+
+  it("rejects a review hidden behind a symbolic link", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "nabimd-bank-"))
+    try {
+      const name = "2026-08-29-l1-tables-031"
+      await cp(resolve(bankRoot, "batches", name), resolve(root, "batches", name), { recursive: true })
+      const review = (await readdir(resolve(root, "batches", name, "reviews"))).find((file) => file.endsWith(".json"))!
+      const path = resolve(root, "batches", name, "reviews", review)
+      await rename(path, resolve(root, "moved.json"))
+      await symlink(resolve(root, "moved.json"), path)
+      const [batch] = await loadBatchDirectories(root)
+      expect(batch?.loaderErrors).toContainEqual(expect.stringContaining("must be a regular file"))
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 
   it("keeps frozen legacy evidence intact without promoting its counts", async () => {

@@ -410,6 +410,8 @@ describe("GitHub PR comment provenance", async () => {
       data.first.reviewerId = data.second.reviewerId + "\u200b"
       await editComment(data, (body) => body.replace(JSON.stringify(id), JSON.stringify(data.first.reviewerId)))
     }, "reviewerId"],
+    ["shared reviewer", ({ first, second }) => { second.reviewerId = first.reviewerId }, "must not share a reviewerId"],
+    ["shared review run", ({ first, second }) => { second.reviewRunId = first.reviewRunId }, "must not share a reviewRunId"],
     ["one pending review", ({ committed }) => { committed.reviews.pop() }, null],
     ["second non-JSON block", (data) => editComment(data, (body) =>
       body + "```text\r\nfail\r\n```\r\n"), "one json block"],
