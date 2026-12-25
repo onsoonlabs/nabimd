@@ -51,6 +51,10 @@ export function usePracticeSession(route: Route, bank: BankState, lang: Lang, sa
 
   const target = session.practiceTarget(route)
   const inRun = target === "run"
+  const practicing = !!target
+  // The request belongs to that next document alone, not to one opened later
+  // by touch after a language change or a visit to another screen.
+  useEffect(() => setFocusEditor(false), [lang, practicing])
   const resetRun = useCallback(() => {
     setRun(null)
     setCompleted(null)

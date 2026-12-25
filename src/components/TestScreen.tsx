@@ -63,7 +63,9 @@ export function TestScreen({ bank }: { bank: BankState }) {
   useEffect(() => {
     const heading = scoreHeading.current
     if (!finished || !heading) return
-    if (canTakeScreenFocus(heading)) heading.focus()
+    // Time can run out while the learner is in the header, so leave them there.
+    const inHeader = document.activeElement?.closest(".rd-header")
+    if (!inHeader && canTakeScreenFocus(heading)) heading.focus()
     else setAnnounceScore(true)
   }, [finished])
   useEffect(() => {

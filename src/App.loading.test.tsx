@@ -116,3 +116,25 @@ it.each(["the language button", "the logo and back"])("types into the document o
     vi.unstubAllGlobals()
   }
 })
+
+it("keeps the header focused when the minute runs out after its test link is pressed", async () => {
+  localStorage.setItem(LANG_STORAGE_KEY, "ko")
+  history.replaceState(null, "", "/test")
+  const user = userEvent.setup()
+  render(<App />)
+  const start = await screen.findByRole("button", { name: "테스트 시작" })
+  await waitFor(() => expect(start).toBeEnabled())
+  await user.click(start)
+  const link = document.querySelector<HTMLElement>('.main-nav a[aria-current="page"]')!
+  await user.click(link)
+  expect(link).toHaveFocus()
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61000)
+  try {
+    fireEvent(document, new Event("visibilitychange"))
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("5개 중 0개 맞힘")
+    expect(link).toHaveFocus()
+    expect(document.querySelector("#quiz-question")).toHaveTextContent("5개 중 0개 맞힘")
+  } finally {
+    clock.mockRestore()
+  }
+})
