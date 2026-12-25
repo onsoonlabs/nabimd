@@ -93,9 +93,13 @@ function pinRetryFeedback(message: HTMLParagraphElement | null) {
   feedback.style.position = "sticky"
   feedback.style.zIndex = "3"
   update()
-  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update)
+  // Added lines move the editor under the message without a scroll or a resize.
+  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((entries) =>
+    entries.every((entry) => entry.target === editor) ? paint() : update(),
+  )
   observer?.observe(bar)
   observer?.observe(feedback)
+  observer?.observe(editor)
   window.addEventListener("scroll", paint)
   window.addEventListener("resize", update)
   viewport?.addEventListener("resize", update)
@@ -125,12 +129,15 @@ function practiceBounds() {
 
 type Cursor = ReturnType<typeof puzzleCursor>
 
-function jumpLabel({ slot, filled }: JumpSlot, t: Translate) {
+function jumpLabel({ slot, filled }: JumpSlot, passed: boolean, t: Translate) {
   const count = (slot.expected ?? slot.markers).length
   return t("puzzle.jump", {
     number: slot.id + 1,
     where: describePuzzleGroup(slot, t),
-    state: t(filled === 0 ? "puzzle.empty" : filled < count ? "puzzle.partial" : "puzzle.filled"),
+    // A pass can use another marker, such as __ for **, that leaves the tiles unmatched.
+    state: t(
+      passed || filled >= count ? "puzzle.filled" : filled === 0 ? "puzzle.empty" : "puzzle.partial",
+    ),
   })
 }
 
@@ -513,7 +520,7 @@ function ReviewSheet({
             <button
               key={jump.slot.id}
               type="button"
-              aria-label={jumpLabel(jump, t)}
+              aria-label={jumpLabel(jump, verdict?.kind === "pass", t)}
               aria-pressed={cursor?.index === jump.slot.id}
               onClick={() => {
                 const view = viewRef.current

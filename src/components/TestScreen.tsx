@@ -54,6 +54,7 @@ export function TestScreen({ bank }: { bank: BankState }) {
   const [input, write] = useState("")
   const composing = useRef(false)
   const scoreHeading = useRef<HTMLHeadingElement>(null)
+  const [announceScore, setAnnounceScore] = useState(false)
   const choices = useMemo(() => (bank.status === "ready" ? questions(bank.items) : []), [bank])
   const items = choices.map((list) => list[round % list.length]!)
   const item = items[results.length]
@@ -61,7 +62,9 @@ export function TestScreen({ bank }: { bank: BankState }) {
   const goal = useMemo(() => (item ? derivePlaintextStarter(item.line) : ""), [item])
   useEffect(() => {
     const heading = scoreHeading.current
-    if (finished && heading && canTakeScreenFocus(heading)) heading.focus()
+    if (!finished || !heading) return
+    if (canTakeScreenFocus(heading)) heading.focus()
+    else setAnnounceScore(true)
   }, [finished])
   useEffect(() => {
     let live = true
@@ -91,6 +94,7 @@ export function TestScreen({ bank }: { bank: BankState }) {
     composing.current = false
     write("")
     record([])
+    setAnnounceScore(false)
     update(60)
     start(Date.now() + 60000)
   }
@@ -110,7 +114,7 @@ export function TestScreen({ bank }: { bank: BankState }) {
     <span id="quiz-question" className="visually-hidden" aria-live="polite" aria-atomic="true">
       {end && !finished && item
         ? t("quiz.question", { number: results.length + 1, mark: t(markNameKey(item.mark)), goal })
-        : null}
+        : finished && announceScore ? score : null}
     </span>
   )
   if (!end)

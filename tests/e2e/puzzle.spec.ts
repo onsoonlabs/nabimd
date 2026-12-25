@@ -318,3 +318,22 @@ async function expectVisibleFeedback(page: Page) {
     return slot.top >= top && slot.bottom < feedback.top && feedback.top >= top && feedback.bottom <= bottom
   })).toBe(true)
 }
+
+test("the retry message covers text that grows under it without a scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await useLanguage(page, "ko")
+  await page.goto("./practice?doc=ko-heading-moa-memo-readme")
+  await page.getByTestId("blank-page-toggle").click()
+  await replaceDraft(page, "a")
+  await page.getByTestId("check").click()
+  await editorContent(page).click()
+  await page.keyboard.press("ControlOrMeta+Home")
+  const feedback = page.locator(".puzzle-feedback")
+  await expect(feedback).toHaveCSS("position", "sticky")
+  expect(await feedback.evaluate((node) => node.style.backgroundColor)).toBe("")
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Enter")
+    await page.keyboard.press("ControlOrMeta+Home")
+  }
+  await expect.poll(() => feedback.evaluate((node) => node.style.backgroundColor)).toBe("var(--card)")
+})
