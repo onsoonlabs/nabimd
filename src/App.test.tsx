@@ -812,20 +812,20 @@ describe("practice session transitions", () => {
           "run": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-team-weekly"],"index":4,"passed":[true,true,true,true,false]}",
         },
         {
+          "id": "ko-mixed-puppet",
+          "run": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-puppet"],"index":4,"passed":[true,true,true,true,false]}",
+        },
+        {
+          "id": "ko-mixed-jam",
+          "run": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-jam"],"index":4,"passed":[true,true,true,true,false]}",
+        },
+        {
           "id": "ko-mixed-camping-groceries",
           "run": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-camping-groceries"],"index":4,"passed":[true,true,true,true,false]}",
         },
-        {
-          "id": "ko-mixed-ai-trip-plan",
-          "run": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-ai-trip-plan"],"index":4,"passed":[true,true,true,true,false]}",
-        },
-        {
-          "id": "ko-mixed-team-weekly",
-          "run": "{"day":"2026-01-15","lang":"ko","ids":["ko-heading-moa-memo-readme","ko-bold-elevator-check","ko-list-weekend-groceries","ko-italic-monthly-books","ko-mixed-team-weekly"],"index":4,"passed":[true,true,true,true,false]}",
-        },
       ]
     `)
-    expect(localStorage.getItem(learningKey)).toMatchInlineSnapshot(`"{"v":1,"ko":{"marks":{"unordered-list":{"tries":1,"passes":1,"lastAt":1768471200000},"bold":{"tries":1,"passes":1,"lastAt":1768471200000}},"recentIds":["ko-mixed-camping-groceries"]},"en":{"marks":{},"recentIds":[]},"collection":{"ids":["sprout"],"docs":["ko:ko-mixed-camping-groceries"],"days":["2026-01-15"]}}"`)
+    expect(localStorage.getItem(learningKey)).toMatchInlineSnapshot(`"{"v":1,"ko":{"marks":{"bold":{"tries":1,"passes":1,"lastAt":1768471200000},"unordered-list":{"tries":1,"passes":1,"lastAt":1768471200000}},"recentIds":["ko-mixed-puppet"]},"en":{"marks":{},"recentIds":[]},"collection":{"ids":["sprout"],"docs":["ko:ko-mixed-puppet"],"days":["2026-01-15"]}}"`)
   })
 
   async function clearHere(user: ReturnType<typeof userEvent.setup>) {

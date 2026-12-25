@@ -1,7 +1,7 @@
 import { mixedCards, type KoMixedDoc } from "./build"
 
 /**
- * 혼합 24장: 기호 2~3개가 한 문서에 섞인다. 기호마다 검사가 따로 걸리고,
+ * 혼합 32장: 기호 2~3개가 한 문서에 섞인다. 기호마다 검사가 따로 걸리고,
  * 누락·오형 픽스처도 기호마다 하나씩 생긴다.
  *
  * 함께 두지 않는 짝: 굵게+기울임, 기울임+목록·할 일 목록(별표 표기가 서로를
@@ -200,6 +200,70 @@ export const mixedDocs: readonly KoMixedDoc[] = [
     title: "팀 주간 회의",
     target: "# 팀 주간 회의\n\n## 결정\n**다음 주 금요일** 배포한다.\n\n## 할 일\n- 문구 검토\n- 화면 점검",
     prose: [["문구 검토", "번역 검토"], ["화면 점검", "링크 점검"]],
+  },
+  {
+    slug: "puppet",
+    marks: ["bold", "list"],
+    type: "공지",
+    title: "인형극 입장",
+    target: "# 인형극 입장\n\n**공연 시작 전** 입구에서 나눠 준다.\n\n- 어린이용 방석\n- 손가락 인형 한 개",
+    prose: [["입구", "로비"], ["한 개", "두 개"]],
+  },
+  {
+    slug: "jam",
+    marks: ["heading", "bold"],
+    type: "레시피",
+    title: "딸기잼 농도",
+    target: "# 딸기잼 농도\n\n## 확인 방법\n찬 접시에 잼을 한 방울 떨어뜨린다.\n\n## 불을 끌 때\n**옆으로 퍼지지 않으면** 불을 끈다.",
+    prose: [["딸기잼", "살구잼"], ["접시", "그릇"]],
+  },
+  {
+    slug: "piano",
+    marks: ["task-list", "link"],
+    type: "할 일",
+    title: "피아노 조율 예약",
+    target: "# 피아노 조율 예약\n\n- [x] [방문 가능일](https://example.com/tune) 확인\n- [ ] 관리실에 방문 차량 등록",
+    prose: [["차량", "차량 번호"], ["관리실", "경비실"]],
+  },
+  {
+    slug: "fish",
+    marks: ["table", "bold"],
+    type: "여행 계획",
+    title: "수족관 먹이 시간",
+    target: "# 수족관 먹이 시간\n\n| 동물 | 시각 |\n| --- | --- |\n| 물범 | 열 시 |\n| 펭귄 | 두 시 |\n\n**물범부터** 보러 간다.",
+    prose: [["펭귄", "수달"], ["두 시", "세 시"]],
+  },
+  {
+    slug: "dust",
+    marks: ["inline-code", "image"],
+    type: "버그 신고",
+    title: "로봇 청소기 경로",
+    target: "# 로봇 청소기 경로\n\n`청소 완료`가 떴지만 방 하나를 건너뛰었다.\n\n![서재만 빈 경로도](https://example.com/path.png)",
+    prose: [["서재", "안방"], ["방 하나", "큰방 하나"]],
+  },
+  {
+    slug: "clay",
+    marks: ["blockquote", "list"],
+    type: "회의 메모",
+    title: "물레 수업",
+    target: "# 물레 수업\n\n강사가 준비물을 줄여 줬다.\n\n> 흙은 공방에서 준다.\n\n- 앞치마\n- 낡은 수건",
+    prose: [["공방", "교실"], ["낡은", "헌"]],
+  },
+  {
+    slug: "seed",
+    marks: ["ordered-list", "link"],
+    type: "공지",
+    title: "씨앗 나눔",
+    target: "# 씨앗 나눔\n\n1. [품종 목록](https://example.com/seed)에서 두 가지를 고른다\n2. 봉투마다 품종을 적는다\n3. 씨앗을 나눠 담는다",
+    prose: [["두 가지", "세 가지"], ["봉투", "종이봉투"]],
+  },
+  {
+    slug: "train",
+    marks: ["image", "bold"],
+    type: "여행 계획",
+    title: "자전거 싣기",
+    target: "# 자전거 싣기\n\n![자전거 그림이 붙은 객차](https://example.com/bike.jpg)\n\n**맨 뒤 칸** 문 앞에서 기다린다.",
+    prose: [["맨 뒤", "맨 앞"], ["객차", "출입문"]],
   },
 ]
 
