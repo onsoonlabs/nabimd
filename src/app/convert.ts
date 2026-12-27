@@ -173,7 +173,11 @@ export function formatted(source: string, t: Translate) {
         return tag(node.ordered ? "ol" : "ul", children("\n"))
       case "listItem": {
         const tick = node.checked == null ? "" : node.checked ? "☑ " : "☐ "
-        if (rich) return tag("li", tick + children())
+        if (rich) {
+          const body = children()
+          if (tick && body.startsWith("<p>")) return tag("li", body.replace("<p>", "<p>" + tick))
+          return tag("li", tick + body)
+        }
         const bullet = start != null ? start + index + ". " : "• "
         return bullet + tick + children("\n").replace(/\n(?=.)/g, "\n    ")
       }

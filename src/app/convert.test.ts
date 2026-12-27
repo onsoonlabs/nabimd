@@ -113,8 +113,22 @@ it("omits definition-only items before numbering and keeps their siblings and li
   expect(plain).toBe("5. Review\n6. Docs (/docs)\n\n• ☑ Done")
   expect(html).toBe(
     '<ol start="5"><li><p>Review</p></li><li><p>Docs (/docs)</p></li></ol>' +
-      "<ul><li>☑ <p>Done</p></li></ul>",
+      "<ul><li><p>☑ Done</p></li></ul>",
   )
+})
+
+it("puts each task mark inside its first paragraph and preserves later blocks", () => {
+  const { plain, html } = formatted("- [ ] First\n  - [x] **Child**\n\n  Last", t)
+  expect(plain).toBe("• ☐ First\n    • ☑ Child\n    Last")
+  expect(html).toBe(
+    "<ul><li><p>☐ First</p><ul><li><p>☑ <strong>Child</strong></p></li></ul><p>Last</p></li></ul>",
+  )
+})
+
+it("keeps a leading block separate from the next paragraph", () => {
+  const { plain, html } = formatted("- > Quote\n\n  Last", t)
+  expect(plain).toBe("• Quote\n    Last")
+  expect(html).toBe("<ul><li><blockquote><p>Quote</p></blockquote><p>Last</p></li></ul>")
 })
 
 it("keeps real content in the same item as a reference definition", () => {
