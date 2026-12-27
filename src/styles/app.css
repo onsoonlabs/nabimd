@@ -1788,6 +1788,7 @@ pre {
 
 .rd-carve {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s1);
   max-width: 640px;
   margin-top: var(--s4);

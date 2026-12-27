@@ -108,6 +108,22 @@ test("returning home after a pass keeps all five answers and first tries", async
   await expect(page.getByTestId("done-facts")).toContainText("한 번에 통과한 장: 5장")
 })
 
+test("the carving form fits the completed sheet at 360px", async ({ page }) => {
+  for (const n of [2, 3, 4, 5]) {
+    await expect(page.getByTestId("run-progress")).toContainText(n + "/5")
+    await passCurrent(page)
+    await page.getByTestId("next").click()
+  }
+
+  await page.setViewportSize({ width: 360, height: 800 })
+  const submit = page.getByTestId("carve-submit")
+  await expect(submit).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  const sheetRight = await page.getByTestId("done").evaluate((el) => el.getBoundingClientRect().right)
+  expect(await submit.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThan(sheetRight)
+})
+
 test("Forward shows the same completed five after Back and a new pass", async ({ page }) => {
   for (const n of [2, 3, 4, 5]) {
     await expect(page.getByTestId("run-progress")).toContainText(n + "/5")
