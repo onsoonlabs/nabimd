@@ -210,3 +210,40 @@ it.each(["2026-12-25", "010-1234-5678", "2kg", "1,20", "12,34,567", "007", "0101
     expect(tableSource(input, true, t, true)).toEqual(tableSource(input, true, t))
   },
 )
+
+it.each([
+  ["연말정산은 **'간소화 서비스'**에서", "연말정산은 '간소화 서비스'에서", "<p>연말정산은 <strong>'간소화 서비스'</strong>에서</p>"],
+  ["기한은 **1월 20일(화)**까지입니다", "기한은 1월 20일(화)까지입니다", "<p>기한은 <strong>1월 20일(화)</strong>까지입니다</p>"],
+  ["*공제율 15%*는", "공제율 15%는", "<p><em>공제율 15%</em>는</p>"],
+  ["***'강조'***는", "'강조'는", "<p><em><strong>'강조'</strong></em>는</p>"],
+  ["# **할인(1)**은", "할인(1)은", "<h1><strong>할인(1)</strong>은</h1>"],
+  ["**할인(1)**은 가격**", "**할인(1)은 가격", "<p>**할인(1)<strong>은 가격</strong></p>"],
+  [
+    "| 금액 | 한도 |\n|---|---|\n| **1,000만 원(연)**까지 | 700만 원<br>난임은 없음 |",
+    "금액\t한도\n1,000만 원(연)까지\t700만 원 난임은 없음",
+    "<table><tr><th>금액</th><th>한도</th></tr><tr><td><strong>1,000만 원(연)</strong>까지</td><td>700만 원<br>난임은 없음</td></tr></table>",
+  ],
+  ["가<br>나<BR/>다<Br />라", "가\n나\n다\n라", "<p>가<br>나<br>다<br>라</p>"],
+  ["가\n\n<br>\n\n나", "가\n\n나", "<p>가</p><p>나</p>"],
+  ["<br>\n**다음**", "\n\n다음", "<p><br>\n<strong>다음</strong></p>"],
+  ["<br>글", "\n글", "<p><br>글</p>"],
+  ["가<br onclick=x>나<b>", "가<br onclick=x>나<b>", "<p>가&lt;br onclick=x&gt;나&lt;b&gt;</p>"],
+  ["\\<br>", "<br>", "<p>&lt;br&gt;</p>"],
+  ["`**'a'**에서<br>`", "**'a'**에서<br>", "<p><code>**'a'**에서&lt;br&gt;</code></p>"],
+  ["~~~\n**'a'**에서<br>\n~~~", "**'a'**에서<br>", "<pre><code>**'a'**에서&lt;br&gt;</code></pre>"],
+])("formats Korean emphasis and breaks only in converted prose: %s", (source, plain, html) => {
+  expect(formatted(source, t)).toEqual({ plain, html })
+})
+
+it.each([
+  "김**(30)과 이**(25)는",
+  "(가격)*은 별도, (배송)*은 무료",
+  "항목*, 2) 항목*을",
+  "가격**(부가세 별도)**은",
+  "\\*\\*'간소화'\\*\\*에서",
+  "\\**'간소화'**에서",
+  "**'간소화'\\**에서",
+])("keeps literal asterisks in both clipboard formats: %s", (source) => {
+  const plain = source.replaceAll("\\", "")
+  expect(formatted(source, t)).toEqual({ plain, html: `<p>${plain}</p>` })
+})
