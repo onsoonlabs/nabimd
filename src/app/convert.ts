@@ -1,5 +1,5 @@
 import type { Nodes } from "mdast"
-import { parseMarkdownSource } from "../markdown/parser"
+import { parseConversionSource } from "../markdown/parser"
 import type { Translate } from "../i18n/text"
 import { previewLimit, TABLE_CELL_LIMIT } from "./previewLimit"
 
@@ -84,14 +84,20 @@ function escape(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 }
 
+const lineBreak = /^<br( ?\/)?>$/i
+
 export function formatted(source: string, t: Translate) {
-  const root = parseMarkdownSource(source)
+  const root = parseConversionSource(source)
   const limit = previewLimit(root, "actual")
   if (limit) throw new ConversionError(t(limit === "practice.previewTooDeep" ? "convert.tooDeep" : "convert.limit"))
   // References are document-wide, even inside a list or quote. The first definition wins.
   const refs = new Map<string, string>()
-  // Remove definitions and only the containers they empty before numbering either output.
+  // Remove empty blocks before numbering either output.
   function keepContent(node: Nodes): boolean {
+    if (node.type === "paragraph" && node.children.length === 1) {
+      const only = node.children[0]!
+      if (only.type === "html" && lineBreak.test(only.value)) return false
+    }
     if (node.type === "definition") {
       if (!refs.has(node.identifier)) refs.set(node.identifier, node.url)
       return false
@@ -112,7 +118,7 @@ export function formatted(source: string, t: Translate) {
   }
   root.children = root.children.filter(keepContent)
 
-  function render(node: Nodes, rich: boolean, index = 0, start?: number): string {
+  function render(node: Nodes, rich: boolean, index = 0, start?: number, inCell = false): string {
     const text = (s: string) => (rich ? escape(s) : s)
     const tag = (name: string, value: string) =>
       rich ? "<" + name + ">" + value + "</" + name + ">" : value
@@ -125,13 +131,16 @@ export function formatted(source: string, t: Translate) {
                 rich,
                 i,
                 node.type === "list" && node.ordered ? (node.start ?? 1) : undefined,
+                inCell || node.type === "tableCell",
               ),
             )
             .join(rich ? "" : sep)
         : ""
     switch (node.type) {
-      case "text":
       case "html":
+        if (lineBreak.test(node.value)) return rich ? "<br>" : inCell ? " " : "\n"
+        return text(node.value)
+      case "text":
         return text(node.value)
       case "heading":
         return tag("h" + node.depth, children())
