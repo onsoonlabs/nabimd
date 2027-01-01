@@ -125,7 +125,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ================================================================================
 Package: @codemirror/view
-Version: 6.44.2
+Version: 6.44.5
 SPDX license: MIT
 Copyright / author: Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
 License file(s): LICENSE
@@ -270,7 +270,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ================================================================================
 Package: @sentry/browser
-Version: 10.78.0
+Version: 10.78.2
 SPDX license: MIT
 Copyright / author: Copyright (c) 2019 Functional Software, Inc. dba Sentry
 License file(s): LICENSE
@@ -299,7 +299,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ================================================================================
 Package: @sentry/browser-utils
-Version: 10.78.0
+Version: 10.78.2
 SPDX license: MIT
 Copyright / author: Copyright (c) 2020 Functional Software, Inc. dba Sentry
 License file(s): LICENSE
@@ -357,7 +357,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ================================================================================
 Package: @sentry/core
-Version: 10.78.0
+Version: 10.78.2
 SPDX license: MIT
 Copyright / author: Copyright (c) 2019 Functional Software, Inc. dba Sentry
 License file(s): LICENSE
@@ -386,7 +386,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ================================================================================
 Package: @sentry/feedback
-Version: 10.78.0
+Version: 10.78.2
 SPDX license: MIT
 Copyright / author: Copyright (c) 2023 Functional Software, Inc. dba Sentry
 License file(s): LICENSE
@@ -415,7 +415,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ================================================================================
 Package: @sentry/replay
-Version: 10.78.0
+Version: 10.78.2
 SPDX license: MIT
 Copyright / author: Copyright (c) 2022 Functional Software, Inc. dba Sentry
 License file(s): LICENSE
@@ -444,7 +444,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ================================================================================
 Package: @sentry/replay-canvas
-Version: 10.78.0
+Version: 10.78.2
 SPDX license: MIT
 Copyright / author: Copyright (c) 2024 Functional Software, Inc. dba Sentry
 License file(s): LICENSE
@@ -1487,7 +1487,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ================================================================================
 Package: lucide-react
-Version: 1.89.0
+Version: 1.94.0
 SPDX license: ISC
 Copyright / author: Copyright (c) 2026 Lucide Icons and Contributors | copyright notice and this permission notice appear in all copies. | Copyright (c) 2013-present Cole Bemis
 License file(s): LICENSE
@@ -2349,7 +2349,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ================================================================================
 Package: micromark-factory-space
-Version: 2.0.1
+Version: 2.1.0
 SPDX license: MIT
 Copyright / author: Copyright (c) Titus Wormer <tituswormer@gmail.com>
 License file(s): license
@@ -2829,7 +2829,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ================================================================================
 Package: micromark-util-types
-Version: 2.0.2
+Version: 2.0.3
 SPDX license: MIT
 Copyright / author: Copyright (c) Titus Wormer <tituswormer@gmail.com>
 License file(s): license

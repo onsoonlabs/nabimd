@@ -33,6 +33,15 @@ describe("emphasis batch 003", () => {
     }
   })
 
+  it("keeps adjacent bold and italic markers valid before Korean particles", () => {
+    for (const problem of emphasisBatch003Problems) {
+      expect(evaluateProblem(problem, "**_중요_**입니다")).toEqual({
+        status: "matched",
+        reviewItems: [],
+      })
+    }
+  })
+
   it("grades only parsed bold structure and keeps restraint nonblocking", () => {
     for (const problem of emphasisBatch003Problems) {
       expect(problem.matchChecks).toEqual([
