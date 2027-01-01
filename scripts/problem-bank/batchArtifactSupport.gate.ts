@@ -1,6 +1,7 @@
-import { appendFile, cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { execFileSync } from "node:child_process"
+import { appendFile, cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { resolve } from "node:path"
+import { relative, resolve } from "node:path"
 import { describe, expect, it, onTestFinished } from "vitest"
 import policy from "../../curriculum/problem-bank/engine-contract-policy.json"
 import { provenanceErrors } from "./batchArtifactSupport"
@@ -8,7 +9,8 @@ import {
   expectDriftErrorsInOrder,
   expectReviewErrorsInOrder,
 } from "./batchArtifactAssertions"
-import { sealEditorial, sealReview } from "./batchPipeline.mjs"
+import { buildReviewManifest, sealEditorial, sealReview } from "./batchPipeline.mjs"
+import { sha256 } from "./pipeline.mjs"
 import {
   buildHeadingBatch002Artifacts,
   checkHeadingBatch002State,
@@ -233,7 +235,10 @@ describe("issue #170: reviewedHead/sourceBuzzEventId provenance gate", () => {
     const repositoryWithoutRemote = await mkdtemp(
       resolve(tmpdir(), "nabimd-provenance-no-origin-"),
     )
+    onTestFinished(() => rm(repositoryWithoutRemote, { recursive: true, force: true }))
     const errors = provenanceErrors({
+      sequence: 23,
+      role: "review",
       record: {
         sourceBuzzEventId: "a".repeat(64),
         reviewedHead: "b".repeat(40),
@@ -331,5 +336,143 @@ describe("issue #170: reviewedHead/sourceBuzzEventId provenance gate", () => {
         error.includes(`Editorial reviewedHead ${NONEXISTENT_SHA} is not an ancestor of HEAD`),
       ),
     ).toBe(true)
+  })
+})
+
+describe("GitHub PR comment provenance", async () => {
+  const base = await buildImageBatch029Artifacts({ repositoryRoot })
+  const sealed = await readCommittedImageBatch029({ repositoryRoot })
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim()
+
+  async function fixture(sequence = 28, reuseReviewRun = false) {
+    const root = await mkdtemp(resolve(repositoryRoot, ".provenance-"))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    const config = { ...base.config, sequence, bankRoot: relative(repositoryRoot, root) }
+    const dir = resolve(root, "batches", config.batchId)
+    await mkdir(resolve(dir, "sources"), { recursive: true })
+    const { artifactDigest: _digest, ...artifact } = base.normalized
+    artifact.sequence = sequence
+    const normalized = { ...artifact, artifactDigest: sha256(artifact) }
+    const manifest = buildReviewManifest({ ...base, normalized })
+    const computed = { ...base, config, normalized, manifest }
+    const committed = {
+      ...structuredClone(sealed), normalized, manifest, summary: null,
+      runtimeProjections: base.priorRuntimeProjections, tracker: base.priorTracker,
+    }
+
+    async function snapshot(record: Record<string, unknown>, id: number, model: string) {
+      delete record.sourceBuzzEventId
+      delete record.reviewDigest
+      delete record.editorialDigest
+      record.reviewedHead = head
+      record.manifestDigest = manifest.manifestDigest
+      const json = JSON.stringify({ model, ...record }, null, 2).replaceAll("\n", "\r\n")
+      const body = "Verdict\r\n```json\r\n" + json + "\r\n```\r\n"
+      const snapshot = `sources/${id}.md`
+      await writeFile(resolve(dir, snapshot), body)
+      record.source = {
+        kind: "github-pr-comment",
+        url: `https://github.com/onsoonlabs/nabimd/pull/1#issuecomment-${id}`,
+        snapshot, sha256: sha256(body), model, runId: record.reviewRunId ?? record.editorialRunId,
+      }
+    }
+    const [first, second] = committed.reviews
+    await snapshot(first, 1, "claude-test")
+    await snapshot(second, 2, "gpt-test")
+    committed.reviews = committed.reviews.map(sealReview)
+    if (reuseReviewRun) committed.editorial.editorialRunId = first.reviewRunId
+    committed.editorial = sealEditorial(committed.editorial, committed.reviews)
+    await snapshot(committed.editorial, 3, "gpt-test")
+    committed.editorial = sealEditorial(committed.editorial, committed.reviews)
+    return { computed, committed, dir, first: committed.reviews[0], second: committed.reviews[1] }
+  }
+
+  it("accepts matching review and editorial comments with fresh seals", async () => {
+    const { computed, committed } = await fixture()
+    expect(buildImageBatch029Publication({ computed, committed }).errors).toEqual([])
+    committed.editorial = null
+    expect(checkImageBatch029State({ computed, committed }).errors).toEqual([])
+  })
+
+  type Fixture = Awaited<ReturnType<typeof fixture>>
+  async function editComment({ dir, first }: Fixture, edit: (body: string) => string) {
+    const path = resolve(dir, first.source.snapshot)
+    const body = edit(await readFile(path, "utf8"))
+    await writeFile(path, body)
+    first.source.sha256 = sha256(body)
+  }
+
+  it.each<[string, (data: Fixture) => void | Promise<void>, string | null, number?]>([
+    ["duplicate key", (data) => editComment(data, (body) =>
+      body.replace('"model":', '"model": "gpt-other",\r\n  "model":')), "JSON.stringify"],
+    ["invisible reviewer character", async (data) => {
+      const id = data.first.reviewerId
+      data.first.reviewerId = data.second.reviewerId + "\u200b"
+      await editComment(data, (body) => body.replace(JSON.stringify(id), JSON.stringify(data.first.reviewerId)))
+    }, "reviewerId"],
+    ["shared reviewer", ({ first, second }) => { second.reviewerId = first.reviewerId }, "must not share a reviewerId"],
+    ["shared review run", ({ first, second }) => { second.reviewRunId = first.reviewRunId }, "must not share a reviewRunId"],
+    ["one pending review", ({ committed }) => { committed.reviews.pop() }, null],
+    ["second non-JSON block", (data) => editComment(data, (body) =>
+      body + "```text\r\nfail\r\n```\r\n"), "one json block"],
+    ["different PR", ({ second }) => { second.source.url = second.source.url.replace("/1#", "/2#") }, "same PR"],
+    ["one byte changed", async ({ dir }) => appendFile(resolve(dir, "sources/1.md"), "!"), "sha256"],
+    ["another repository", ({ first }) => { first.source.url = first.source.url.replace("nabimd", "other") }, "source.url"],
+    ["shared comment", ({ first, second }) => { second.source = first.source }, "Duplicate source.url"],
+    ["shared hash", ({ first, second }) => { second.source.sha256 = first.source.sha256 }, "Duplicate source.sha256"],
+    ["misspelled field", ({ first }) => {
+      first.source.modle = first.source.model
+      delete first.source.model
+    }, "source keys"],
+    ["extra field", ({ first }) => { first.source.extra = true }, "source keys"],
+    ["neither key", ({ first }) => { delete first.source }, "exactly one"],
+    ["both keys", ({ first }) => { first.sourceBuzzEventId = "" }, "exactly one"],
+    ["sequence 27", () => {}, "sequence 28", 27],
+    ["grandfathered batch", () => {}, "sequence 28", 21],
+    ["same provider", ({ second }) => { second.source.model = "claude-other" }, "Claude and GPT"],
+    ["changed model", ({ second }) => { second.source.model = "gpt-other" }, "does not match"],
+    ["changed verdict", ({ first }) => { first.verdicts[0].verdict = "fail" }, "does not match"],
+    ["mixed reviews", ({ second }) => {
+      delete second.source
+      second.sourceBuzzEventId = sealed.reviews[1].sourceBuzzEventId
+    }, "same source kind"],
+    ["path traversal", ({ first }) => { first.source.snapshot = "sources/../sources/1.md" }, "source.snapshot"],
+    ["symlink", async ({ dir }) => {
+      const path = resolve(dir, "sources/1.md")
+      await rename(path, path + ".original")
+      await symlink(path + ".original", path)
+    }, "source.snapshot"],
+    ["two blocks", (data) => editComment(data, (body) => body.repeat(2)), "one json block"],
+    ["different run", ({ first }) => { first.source.runId = "other" }, "source.runId"],
+    ["unreachable head", ({ first }) => { first.reviewedHead = NONEXISTENT_SHA }, "not an ancestor"],
+  ])("checks %s before editorial", async (_, change, expected, sequence) => {
+    const data = await fixture(sequence)
+    await change(data)
+    const { computed, committed } = data
+    const state = checkImageBatch029State({
+      computed, committed: { ...committed, reviews: committed.reviews.map(sealReview), editorial: null },
+    })
+    if (expected === null) {
+      expect(state).toEqual({
+        status: "awaiting-second-independent-review", errors: [], committedIndependentReviews: 1,
+      })
+      expect(buildImageBatch029Publication({ computed, committed }).errors).toContainEqual(
+        expect.stringContaining("requires 2 independent reviews"),
+      )
+    } else {
+      expect(state.errors).toContainEqual(expect.stringContaining(expected))
+    }
+  })
+
+  it.each(["PR", "Buzz"])("rejects a review run reused for %s editorial", async (kind) => {
+    const { computed, committed } = await fixture(28, true)
+    if (kind === "Buzz") {
+      delete committed.editorial.source
+      committed.editorial.sourceBuzzEventId = sealed.editorial.sourceBuzzEventId
+      committed.editorial = sealEditorial(committed.editorial, committed.reviews)
+    }
+    expect(buildImageBatch029Publication({ computed, committed }).errors).toEqual([
+      `Duplicate source.runId: ${committed.editorial.editorialRunId}`,
+    ])
   })
 })
